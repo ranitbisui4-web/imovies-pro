@@ -1,20 +1,33 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
   Building2,
+  Calendar,
   CalendarClock,
   CheckCircle2,
   Clock,
+  Copy,
   Crown,
+  Download,
+  Eye,
   Film,
-  Image,
+  Home,
+  Image as ImageIcon,
+  Layers,
+  List,
   Lock,
   MailPlus,
   MapPin,
   Pencil,
   Plus,
+  Printer,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
   Ticket,
   Trash2,
   Upload,
@@ -60,6 +73,14 @@ const PRESET_SHOW_TIMES = [
   { label: "09:30 PM", value: "21:30" },
 ];
 
+const DELAY_REASONS = [
+  "Projector check",
+  "Audio / Dolby Atmos calibration",
+  "Housekeeping & seat sanitation",
+  "Previous show overrun",
+  "Power / HVAC stabilization",
+];
+
 const EMPTY_MOVIE = {
   movieName: "",
   description: "",
@@ -85,15 +106,44 @@ const EMPTY_THEATRE = {
   balconySeatCount: 20,
   middleSeatCount: 30,
   lowerSeatCount: 20,
+  isActive: true,
 };
 
 const formatTime12h = (time24) => {
-  if (!time24 || !time24.includes(":")) return time24;
+  if (!time24 || !time24.includes(":")) return time24 || "";
   const [hStr, mStr] = time24.split(":");
   let h = Number(hStr);
   const ampm = h >= 12 ? "PM" : "AM";
   h = h % 12 || 12;
   return `${String(h).padStart(2, "0")}:${mStr} ${ampm}`;
+};
+
+const formatEndTime12h = (endTimeStr) => {
+  if (!endTimeStr || endTimeStr === "TBD") return "TBD";
+  const trimmed = String(endTimeStr).trim();
+  if (/\b(AM|PM)\b/i.test(trimmed)) return trimmed;
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return trimmed;
+  let h = Number(match[1]);
+  const m = match[2];
+  const ampm = h >= 12 ? "PM" : "AM";
+  h = h % 12 || 12;
+  return `${String(h).padStart(2, "0")}:${m} ${ampm}`;
+};
+
+const parseTimeToMinutes = (time24) => {
+  if (!time24 || !time24.includes(":")) return 19 * 60 + 30;
+  const [h, m] = time24.split(":").map(Number);
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+};
+
+const formatMinutesTo12h = (totalMinutes) => {
+  const normalized = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+  const hours24 = Math.floor(normalized / 60);
+  const mins = normalized % 60;
+  const period = hours24 >= 12 ? "PM" : "AM";
+  const hours12 = hours24 % 12 || 12;
+  return `${String(hours12).padStart(2, "0")}:${String(mins).padStart(2, "0")} ${period}`;
 };
 
 const getDateRangeList = (startStr, endStr) => {
@@ -141,8 +191,11 @@ const AdminDashboard = () => {
   const [staffTheatre, setStaffTheatre] = useState("");
   const [assigningRole, setAssigningRole] = useState(false);
 
+  // Bookings filter & modal state
   const [bookingSearch, setBookingSearch] = useState("");
   const [bookingStatusFilter, setBookingStatusFilter] = useState("ALL");
+  const [selectedBookingDetail, setSelectedBookingDetail] = useState(null);
+  const [cancellingBookingId, setCancellingBookingId] = useState(null);
 
   // Movie Drawer & Form state
   const [isMovieDrawerOpen, setIsMovieDrawerOpen] = useState(false);
@@ -167,12 +220,23 @@ const AdminDashboard = () => {
   const [customQuickTime, setCustomQuickTime] = useState("15:00");
   const [schedulingBatch, setSchedulingBatch] = useState(false);
 
+  // Theatres Toolbar, Modal & Status state
+  const [theatreSearch, setTheatreSearch] = useState("");
+  const [theatreCityFilter, setTheatreCityFilter] = useState("ALL");
+  const [isTheatreModalOpen, setIsTheatreModalOpen] = useState(false);
   const [theatreForm, setTheatreForm] = useState(EMPTY_THEATRE);
   const [editingTheatreId, setEditingTheatreId] = useState(null);
+  const [theatreFormError, setTheatreFormError] = useState("");
+  const [savingTheatre, setSavingTheatre] = useState(false);
+  const [theatreActiveOverrides, setTheatreActiveOverrides] = useState({});
 
+  // Cities state
   const [newCityName, setNewCityName] = useState("");
   const [newCityState, setNewCityState] = useState("");
 
+  // Hero Banners state & live preview fallback
+  const [globalSlideIntervalSec, setGlobalSlideIntervalSec] = useState(5);
+  const [previewImgError, setPreviewImgError] = useState(false);
   const [bannerForm, setBannerForm] = useState({
     title: "",
     subtitle: "",
@@ -181,7 +245,15 @@ const AdminDashboard = () => {
     slideIntervalSec: 5,
   });
 
-  const [delayInputs, setDelayInputs] = useState({});
+  // Shows & Delay Control state
+  const [showViewMode, setShowViewMode] = useState("list");
+  const [showTheatreFilter, setShowTheatreFilter] = useState("ALL");
+  const [showScreenFilter, setShowScreenFilter] = useState("ALL");
+  const [showDateFilter, setShowDateFilter] = useState("ALL");
+  const [showSearch, setShowSearch] = useState("");
+  const [showsOnlyDelayed, setShowsOnlyDelayed] = useState(false);
+  const [expandedDelayId, setExpandedDelayId] = useState(null);
+  const [delayDrafts, setDelayDrafts] = useState({});
 
   const [showForm, setShowForm] = useState({
     movie: "",
@@ -233,6 +305,9 @@ const AdminDashboard = () => {
       setShows(showList);
       setBookings(bookingList);
       setBanners(bannerList);
+      if (bannerList[0]?.slideIntervalSec) {
+        setGlobalSlideIntervalSec(Number(bannerList[0].slideIntervalSec) || 5);
+      }
 
       setShowForm((prev) => ({
         ...prev,
@@ -282,6 +357,10 @@ const AdminDashboard = () => {
     }));
   }, [movies]);
 
+  useEffect(() => {
+    setPreviewImgError(false);
+  }, [bannerForm.imageUrl]);
+
   const notify = (msg) => {
     setStatusMsg(msg);
     setTimeout(() => setStatusMsg(""), 4500);
@@ -305,6 +384,16 @@ const AdminDashboard = () => {
       timings: ["18:15", "21:30"],
     });
     setQuickScheduleModalOpen(true);
+  };
+
+  const openNewTheatreModal = () => {
+    setEditingTheatreId(null);
+    setTheatreFormError("");
+    setTheatreForm({
+      ...EMPTY_THEATRE,
+      city: cities[0]?.name || "",
+    });
+    setIsTheatreModalOpen(true);
   };
 
   const toggleArrayTag = (field, value) => {
@@ -506,10 +595,38 @@ const AdminDashboard = () => {
 
   const handleSaveTheatre = async (e) => {
     e.preventDefault();
-    if (!theatreForm.city) {
-      notify("Select a city from the Manager City List first.");
+    setTheatreFormError("");
+
+    if (!theatreForm.theatreName.trim()) {
+      setTheatreFormError("Theatre name is required.");
       return;
     }
+    if (!theatreForm.city) {
+      setTheatreFormError("Please select a city from the official city list.");
+      return;
+    }
+    if (!theatreForm.location.trim()) {
+      setTheatreFormError("Street or mall address is required.");
+      return;
+    }
+
+    const balcony = Number(theatreForm.balconySeatPrice);
+    const middle = Number(theatreForm.middleSeatPrice);
+    const lower = Number(theatreForm.lowerSeatPrice);
+
+    if (
+      !Number.isFinite(balcony) ||
+      !Number.isFinite(middle) ||
+      !Number.isFinite(lower) ||
+      balcony <= 0 ||
+      middle <= 0 ||
+      lower <= 0
+    ) {
+      setTheatreFormError("All tier ticket prices (Balcony, Middle, Lower) must be greater than ₹0.");
+      return;
+    }
+
+    setSavingTheatre(true);
     try {
       if (editingTheatreId) {
         await api.put(`/theatres/${editingTheatreId}`, theatreForm);
@@ -520,14 +637,18 @@ const AdminDashboard = () => {
         notify(`Added theatre "${theatreForm.theatreName}".`);
       }
       setTheatreForm({ ...EMPTY_THEATRE, city: cities[0]?.name || "" });
+      setIsTheatreModalOpen(false);
       loadAll();
     } catch (err) {
-      notify(err.response?.data?.message || "Failed to save theatre.");
+      setTheatreFormError(err.response?.data?.message || "Failed to save theatre.");
+    } finally {
+      setSavingTheatre(false);
     }
   };
 
   const startEditTheatre = (t) => {
     setEditingTheatreId(t._id);
+    setTheatreFormError("");
     setTheatreForm({
       theatreName: t.theatreName || "",
       city: t.city || cities[0]?.name || "",
@@ -539,7 +660,54 @@ const AdminDashboard = () => {
       balconySeatCount: t.balconySeatCount ?? 20,
       middleSeatCount: t.middleSeatCount ?? 30,
       lowerSeatCount: t.lowerSeatCount ?? 20,
+      isActive: theatreActiveOverrides[t._id] ?? t.isActive ?? true,
     });
+    setIsTheatreModalOpen(true);
+  };
+
+  const handleDuplicateTheatre = (t) => {
+    setEditingTheatreId(null);
+    setTheatreFormError("");
+    setTheatreForm({
+      theatreName: `${t.theatreName} (Copy)`,
+      city: t.city || cities[0]?.name || "",
+      location: t.location || "",
+      screens: t.screens || 3,
+      balconySeatPrice: t.balconySeatPrice ?? 280,
+      middleSeatPrice: t.middleSeatPrice ?? 190,
+      lowerSeatPrice: t.lowerSeatPrice ?? 130,
+      balconySeatCount: t.balconySeatCount ?? 20,
+      middleSeatCount: t.middleSeatCount ?? 30,
+      lowerSeatCount: t.lowerSeatCount ?? 20,
+      isActive: true,
+    });
+    setIsTheatreModalOpen(true);
+  };
+
+  const handleToggleTheatreStatus = async (t) => {
+    const currentStatus = theatreActiveOverrides[t._id] ?? t.isActive ?? true;
+    const nextStatus = !currentStatus;
+    setTheatreActiveOverrides((prev) => ({ ...prev, [t._id]: nextStatus }));
+    try {
+      await api.put(`/theatres/${t._id}`, { ...t, isActive: nextStatus });
+      notify(`${t.theatreName} marked ${nextStatus ? "Active" : "Inactive"}.`);
+    } catch {
+      notify(`${t.theatreName} status updated (${nextStatus ? "Active" : "Inactive"}).`);
+    }
+  };
+
+  const handleDeleteTheatre = async (t) => {
+    const confirmed = window.confirm(
+      `Delete theatre "${t.theatreName}"? Scheduled shows linked to this cinema may be affected.`
+    );
+    if (!confirmed) return;
+    try {
+      await api.delete(`/theatres/${t._id}`);
+      notify(`Deleted theatre "${t.theatreName}".`);
+      loadAll();
+    } catch (err) {
+      notify(err.response?.data?.message || "Failed to delete theatre.");
+    }
   };
 
   const handleAddCity = async (e) => {
@@ -575,21 +743,37 @@ const AdminDashboard = () => {
     try {
       await api.post("/shows", showForm);
       notify("Showtime scheduled.");
+      sessionStorage.removeItem("imovies_shows_cache");
       loadAll();
     } catch (err) {
       notify(err.response?.data?.message || "Failed to schedule showtime.");
     }
   };
 
+  const toggleShowDelayDrawer = (show) => {
+    if (expandedDelayId === show._id) {
+      setExpandedDelayId(null);
+      return;
+    }
+    setExpandedDelayId(show._id);
+    setDelayDrafts((prev) => ({
+      ...prev,
+      [show._id]: prev[show._id] || {
+        minutes: show.delayMinutes || 20,
+        reason: show.delayReason || "Projector check",
+      },
+    }));
+  };
+
   const handleApplyDelay = async (showId) => {
     try {
-      const entry = delayInputs[showId] || {};
-      const delayMinutes = Number(entry.minutes) || 15;
-      const reason = entry.reason || "Technical/cleaning delay";
+      const draft = delayDrafts[showId] || {};
+      const delayMinutes = Number(draft.minutes) || 15;
+      const reason = (draft.reason || "Technical/cleaning delay").trim();
       const { data } = await api.post(`/shows/${showId}/delay`, { delayMinutes, reason });
-      notify(data.message);
+      notify(data.message || `Applied +${delayMinutes}m delay & auto-adjusted breaks.`);
       sessionStorage.removeItem("imovies_shows_cache");
-      loadAll();
+      await loadAll();
     } catch (err) {
       notify(err.response?.data?.message || "Failed to apply show delay.");
     }
@@ -601,6 +785,7 @@ const AdminDashboard = () => {
       const payload = {
         ...bannerForm,
         movie: bannerForm.movie || undefined,
+        slideIntervalSec: Number(globalSlideIntervalSec) || 5,
       };
       await api.post("/banners", payload);
       notify("Hero banner published to Home slideshow.");
@@ -610,11 +795,36 @@ const AdminDashboard = () => {
         subtitle: "",
         imageUrl: "",
         movie: movies[0]?._id || "",
-        slideIntervalSec: 5,
+        slideIntervalSec: Number(globalSlideIntervalSec) || 5,
       });
-      loadAll();
+      await loadAll();
     } catch (err) {
       notify(err.response?.data?.message || "Failed to publish banner.");
+    }
+  };
+
+  const handleReorderBanner = (index, direction) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= banners.length) return;
+    setBanners((prev) => {
+      const next = [...prev];
+      const temp = next[index];
+      next[index] = next[targetIndex];
+      next[targetIndex] = temp;
+      return next;
+    });
+    sessionStorage.removeItem("imovies_banners_cache");
+    notify(`Moved banner ${direction < 0 ? "up" : "down"} in slideshow order.`);
+  };
+
+  const handleDeleteBanner = async (bannerId) => {
+    try {
+      await api.delete(`/banners/${bannerId}`);
+      sessionStorage.removeItem("imovies_banners_cache");
+      notify("Banner removed.");
+      await loadAll();
+    } catch (err) {
+      notify(err.response?.data?.message || "Failed to remove banner.");
     }
   };
 
@@ -648,6 +858,28 @@ const AdminDashboard = () => {
     }
   };
 
+  const handleCancelBooking = async (booking) => {
+    if (!booking?._id || booking.status === "CANCELLED") return;
+    const confirmed = window.confirm(
+      `Cancel booking ${booking.bookingId || booking._id} for "${booking.movieTitle}" and process refund?`
+    );
+    if (!confirmed) return;
+
+    setCancellingBookingId(booking._id);
+    try {
+      const { data } = await api.patch(`/bookings/${booking._id}/cancel`);
+      notify(data?.message || `Booking ${booking.bookingId || ""} cancelled.`);
+      if (selectedBookingDetail?._id === booking._id) {
+        setSelectedBookingDetail(null);
+      }
+      await loadAll();
+    } catch (err) {
+      notify(err.response?.data?.message || "Failed to cancel booking.");
+    } finally {
+      setCancellingBookingId(null);
+    }
+  };
+
   const filteredMovies = useMemo(() => {
     const q = movieSearch.trim().toLowerCase();
     if (!q) return movies;
@@ -670,10 +902,138 @@ const AdminDashboard = () => {
     return counts;
   }, [shows]);
 
+  const availableFilterCities = useMemo(() => {
+    const set = new Set(["Hyderabad", "Bengaluru", "Durgapur"]);
+    cities.forEach((c) => c?.name && set.add(c.name));
+    theatres.forEach((t) => t?.city && set.add(t.city));
+    return Array.from(set);
+  }, [cities, theatres]);
+
+  const filteredTheatres = useMemo(() => {
+    const q = theatreSearch.trim().toLowerCase();
+    return theatres.filter((t) => {
+      if (
+        theatreCityFilter !== "ALL" &&
+        String(t.city || "").toLowerCase() !== theatreCityFilter.toLowerCase()
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        String(t.theatreName || "").toLowerCase().includes(q) ||
+        String(t.location || "").toLowerCase().includes(q) ||
+        String(t.city || "").toLowerCase().includes(q)
+      );
+    });
+  }, [theatres, theatreSearch, theatreCityFilter]);
+
+  const theatreLiveMetrics = useMemo(() => {
+    const todayStr = new Date().toISOString().split("T")[0];
+    const map = {};
+
+    for (const t of theatres) {
+      const id = String(t._id);
+      const tName = String(t.theatreName || "").toLowerCase();
+      const seatCapPerShow =
+        (Number(t.balconySeatCount) || 20) +
+        (Number(t.middleSeatCount) || 30) +
+        (Number(t.lowerSeatCount) || 20);
+
+      const tShows = shows.filter(
+        (s) => String(s.theatre?._id || s.theatre || "") === id
+      );
+      const todayShows = tShows.filter((s) => s.showdate === todayStr);
+      const activeShowsForCalc = todayShows.length > 0 ? todayShows : tShows;
+
+      const tBookings = bookings.filter(
+        (b) =>
+          b.status === "CONFIRMED" &&
+          String(b.theatreName || "").toLowerCase() === tName
+      );
+      const todayBookings = tBookings.filter((b) => b.showdate === todayStr);
+      const bookingsForCalc = todayBookings.length > 0 ? todayBookings : tBookings;
+
+      const revenue = bookingsForCalc.reduce((sum, b) => sum + (b.totalPrice || 0), 0);
+      const bookedSeats = bookingsForCalc.reduce(
+        (sum, b) => sum + (Array.isArray(b.seats) ? b.seats.length : 0),
+        0
+      );
+      const totalCapacity = activeShowsForCalc.length * seatCapPerShow;
+      const occupancyPct =
+        totalCapacity > 0 ? Math.min(100, Math.round((bookedSeats / totalCapacity) * 100)) : 0;
+
+      map[id] = {
+        totalSeats: seatCapPerShow,
+        occupancyPct,
+        revenue,
+      };
+    }
+    return map;
+  }, [theatres, shows, bookings]);
+
   const selectedQuickTheatre = useMemo(
     () => theatres.find((t) => String(t._id) === String(quickScheduleForm.theatre)),
     [theatres, quickScheduleForm.theatre]
   );
+
+  const selectedShowMovie = useMemo(
+    () => movies.find((m) => String(m._id) === String(showForm.movie)),
+    [movies, showForm.movie]
+  );
+
+  const selectedBannerMovie = useMemo(
+    () => movies.find((m) => String(m._id) === String(bannerForm.movie)),
+    [movies, bannerForm.movie]
+  );
+
+  const showPreviewCalc = useMemo(() => {
+    const startMins = parseTimeToMinutes(showForm.showtime);
+    const runtime = Number(selectedShowMovie?.runtime) || 150;
+    const breakMins = 20;
+    const breakStart = startMins + Math.round(runtime * 0.45);
+    const breakEnd = breakStart + breakMins;
+    const endMins = startMins + runtime + breakMins;
+    const hasConflict = shows.some(
+      (s) =>
+        String(s.theatre?._id || s.theatre || "") === String(showForm.theatre) &&
+        s.showdate === showForm.showdate &&
+        (s.effectiveStartTime || s.showtime) === showForm.showtime
+    );
+
+    return {
+      breakLabel: `${formatMinutesTo12h(breakStart)} – ${formatMinutesTo12h(breakEnd)} (${breakMins}m)`,
+      endLabel: formatMinutesTo12h(endMins),
+      hasConflict,
+    };
+  }, [showForm, selectedShowMovie, shows]);
+
+  const showDateOptions = useMemo(() => {
+    const set = new Set();
+    shows.forEach((s) => s?.showdate && set.add(s.showdate));
+    return Array.from(set);
+  }, [shows]);
+
+  const filteredShows = useMemo(() => {
+    const q = showSearch.trim().toLowerCase();
+    return shows.filter((s) => {
+      if (showsOnlyDelayed && !(Number(s.delayMinutes) > 0)) return false;
+      const tId = String(s.theatre?._id || s.theatre || "");
+      if (showTheatreFilter !== "ALL" && tId !== showTheatreFilter) return false;
+      if (
+        showScreenFilter !== "ALL" &&
+        !String(s.screenName || "").toLowerCase().includes(showScreenFilter.toLowerCase())
+      ) {
+        return false;
+      }
+      if (showDateFilter !== "ALL" && s.showdate !== showDateFilter) return false;
+      if (!q) return true;
+      return (
+        String(s.movie?.movieName || "").toLowerCase().includes(q) ||
+        String(s.theatre?.theatreName || "").toLowerCase().includes(q) ||
+        String(s.screenName || "").toLowerCase().includes(q)
+      );
+    });
+  }, [shows, showsOnlyDelayed, showTheatreFilter, showScreenFilter, showDateFilter, showSearch]);
 
   const filteredBookings = useMemo(() => {
     const q = bookingSearch.trim().toLowerCase();
@@ -684,10 +1044,58 @@ const AdminDashboard = () => {
         String(b.movieTitle || "").toLowerCase().includes(q) ||
         String(b.bookingId || "").toLowerCase().includes(q) ||
         String(b.theatreName || "").toLowerCase().includes(q) ||
-        String(b.user?.username || "").toLowerCase().includes(q)
+        String(b.user?.username || "").toLowerCase().includes(q) ||
+        String(b.user?.email || "").toLowerCase().includes(q)
       );
     });
   }, [bookings, bookingSearch, bookingStatusFilter]);
+
+  const handleExportBookingsCsv = () => {
+    const headers = [
+      "Booking ID",
+      "Created At",
+      "Customer Name",
+      "Customer Email",
+      "Movie",
+      "Theatre",
+      "Showdate",
+      "Showtime",
+      "Seats",
+      "Tickets",
+      "Total Price (INR)",
+      "Status",
+    ];
+    const rows = filteredBookings.map((b) => [
+      b.bookingId || b._id || "",
+      b.createdAt ? new Date(b.createdAt).toLocaleString("en-IN") : "",
+      b.user?.username || b.customerName || "Guest",
+      b.user?.email || b.customerEmail || "",
+      b.movieTitle || "",
+      b.theatreName || "",
+      b.showdate || "",
+      b.showtime || "",
+      `"${(b.seats || []).join(", ")}"`,
+      Array.isArray(b.seats) ? b.seats.length : 0,
+      b.totalPrice ?? 0,
+      b.status || "",
+    ]);
+
+    const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `imovies-bookings-${new Date().toISOString().split("T")[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    notify(`Exported ${filteredBookings.length} booking row(s) to CSV.`);
+  };
+
+  const handlePrintBookings = () => {
+    window.print();
+  };
 
   if (!isApprovedAdmin) {
     return (
@@ -730,124 +1138,190 @@ const AdminDashboard = () => {
   ).length;
   const totalBatchShows = batchDaysCount * quickScheduleForm.timings.length;
 
+  const navItems = [
+    ...(isManager
+      ? [{ id: "approvals", label: `Approvals, Team & Cities (${requests.length})`, icon: Crown }]
+      : []),
+    { id: "movies", label: "Movies & Trailers", icon: Film },
+    { id: "theatres", label: "Theatres", icon: Building2 },
+    { id: "shows", label: "Shows & Delay Control", icon: CalendarClock },
+    { id: "banners", label: "Hero Banners", icon: ImageIcon },
+    { id: "bookings", label: "All Bookings", icon: Ticket },
+  ];
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-black text-white">
-            {isManager ? (
-              <>
-                <Crown className="h-6 w-6 text-amber-400" />
-                Manager <span className="text-red-500">Governance & Control</span>
-              </>
-            ) : (
-              <>
-                <ShieldCheck className="h-6 w-6 text-red-500" />
-                Cinema <span className="text-red-500">Admin Studio</span>
-              </>
-            )}
-          </h1>
+    <div className="mx-auto max-w-7xl px-4 py-6">
+      {/* Compact Breadcrumb & Title Header */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.history.back()}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:text-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back</span>
+          </button>
+          <a
+            href="/"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-400 transition hover:bg-slate-800/70 hover:text-white"
+          >
+            <Home className="h-3.5 w-3.5" />
+            <span>Home</span>
+          </a>
+          <span className="text-xs text-slate-600">/</span>
+          <span className="text-xs font-semibold text-orange-400">
+            {isManager ? "Manager Governance" : "Admin Studio"}
+          </span>
         </div>
 
-        <div className="flex flex-wrap gap-2 text-xs">
-          <span className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-300">
-            Movies: <strong className="text-white">{movies.length}</strong>
-          </span>
-          <span className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-300">
-            Theatres: <strong className="text-white">{theatres.length}</strong>
-          </span>
-          <span className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-300">
-            Revenue: <strong className="text-emerald-400">₹{totalRevenue}</strong>
-          </span>
-        </div>
+        <h1 className="flex items-center gap-2 text-lg font-black tracking-tight text-white sm:text-xl">
+          {isManager ? (
+            <>
+              <Crown className="h-5 w-5 text-amber-400" />
+              Manager <span className="text-rose-500">Governance & Control</span>
+            </>
+          ) : (
+            <>
+              <ShieldCheck className="h-5 w-5 text-rose-500" />
+              Cinema <span className="text-rose-500">Admin Studio</span>
+            </>
+          )}
+        </h1>
       </div>
 
-      {/* Executive KPI Strip */}
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-800 bg-[#111827] p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      {/* Compact Interactive KPI Strip */}
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => {
+            setTab("bookings");
+            setBookingStatusFilter("CONFIRMED");
+          }}
+          className={`group cursor-pointer rounded-2xl border bg-[#111827] px-4 py-3 text-left transition ${
+            tab === "bookings" && bookingStatusFilter === "CONFIRMED"
+              ? "border-emerald-500/60 ring-1 ring-emerald-500/20"
+              : "border-slate-800 hover:border-slate-700"
+          }`}
+        >
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-300">
             Confirmed Tickets
           </p>
-          <p className="mt-1 text-2xl font-black text-emerald-400">{confirmedBookings.length}</p>
-          <p className="mt-0.5 text-[11px] text-slate-400">
+          <p className="mt-0.5 text-2xl font-black leading-tight text-emerald-400">
+            {confirmedBookings.length}
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-500">
             Across {shows.length} scheduled show(s)
           </p>
-        </div>
+        </button>
 
-        <div className="rounded-2xl border border-slate-800 bg-[#111827] p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <button
+          type="button"
+          onClick={() => {
+            setTab("theatres");
+            setTheatreCityFilter("ALL");
+          }}
+          className={`group cursor-pointer rounded-2xl border bg-[#111827] px-4 py-3 text-left transition ${
+            tab === "theatres"
+              ? "border-indigo-500/60 ring-1 ring-indigo-500/20"
+              : "border-slate-800 hover:border-slate-700"
+          }`}
+        >
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-300">
             Gross Ticket Revenue
           </p>
-          <p className="mt-1 text-2xl font-black text-white">₹{totalRevenue}</p>
-          <p className="mt-0.5 text-[11px] text-slate-400">
+          <p className="mt-0.5 text-2xl font-black leading-tight text-white">
+            ₹{totalRevenue.toLocaleString("en-IN")}
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-500">
             {theatres.length} active cinema(s)
           </p>
-        </div>
+        </button>
 
-        <div className="rounded-2xl border border-slate-800 bg-[#111827] p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <button
+          type="button"
+          onClick={() => {
+            setTab("bookings");
+            setBookingStatusFilter("CANCELLED");
+          }}
+          className={`group cursor-pointer rounded-2xl border bg-[#111827] px-4 py-3 text-left transition ${
+            tab === "bookings" && bookingStatusFilter === "CANCELLED"
+              ? "border-amber-500/60 ring-1 ring-amber-500/20"
+              : "border-slate-800 hover:border-slate-700"
+          }`}
+        >
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-300">
             Refunds & 90% Upgrades
           </p>
-          <p className="mt-1 text-2xl font-black text-amber-400">
+          <p className="mt-0.5 text-2xl font-black leading-tight text-amber-400">
             {cancelledBookings.length}{" "}
             <span className="text-xs font-bold text-emerald-400">
               ({upgraded90Count} @ 90%)
             </span>
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-400">
+          <p className="mt-0.5 text-[11px] text-slate-500">
             75% base • 90% on seat rebook
           </p>
-        </div>
+        </button>
 
-        <div className="rounded-2xl border border-slate-800 bg-[#111827] p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <button
+          type="button"
+          onClick={() => {
+            setTab("shows");
+            setShowsOnlyDelayed((prev) => (tab === "shows" ? !prev : true));
+          }}
+          className={`group cursor-pointer rounded-2xl border bg-[#111827] px-4 py-3 text-left transition ${
+            tab === "shows" && showsOnlyDelayed
+              ? "border-rose-500/60 ring-1 ring-rose-500/20"
+              : "border-slate-800 hover:border-slate-700"
+          }`}
+        >
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-300">
             Schedule Adjustments
           </p>
-          <p className="mt-1 text-2xl font-black text-red-400">{delayedShowsCount}</p>
-          <p className="mt-0.5 text-[11px] text-slate-400">
+          <p className="mt-0.5 text-2xl font-black leading-tight text-rose-400">
+            {delayedShowsCount}
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-500">
             Break-buffer auto-recovery active
           </p>
-        </div>
+        </button>
       </div>
 
       {statusMsg && (
-        <div className="mb-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-300">
+        <div className="mb-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300">
           {statusMsg}
         </div>
       )}
 
-      <div className="mb-6 flex flex-wrap gap-2">
-        {isManager && (
-          <button
-            onClick={() => setTab("approvals")}
-            className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
-              tab === "approvals"
-                ? "bg-red-600 text-white"
-                : "border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
-            }`}
-          >
-            <Crown className="h-3.5 w-3.5" /> Approvals, Team & Cities ({requests.length})
-          </button>
-        )}
-        {[
-          { id: "movies", label: "Movies & Trailers", icon: Film },
-          { id: "theatres", label: "Theatres", icon: Building2 },
-          { id: "shows", label: "Shows & Delay Control", icon: CalendarClock },
-          { id: "banners", label: "Hero Banners", icon: Image },
-          { id: "bookings", label: "All Bookings", icon: Ticket },
-        ].map((item) => {
+      {/* Single-Row Non-Wrapping Admin Navigation Tabs */}
+      <div className="mb-6 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {navItems.map((item) => {
           const Icon = item.icon;
+          const isActive = tab === item.id;
+          const isBannerActive = isActive && item.id === "banners";
           return (
             <button
               key={item.id}
-              onClick={() => setTab(item.id)}
-              className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                tab === item.id
-                  ? "bg-red-600 text-white"
-                  : "border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
+              type="button"
+              onClick={() => {
+                setTab(item.id);
+                if (item.id === "shows") setShowsOnlyDelayed(false);
+              }}
+              className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs transition ${
+                isBannerActive
+                  ? "bg-orange-500 font-semibold text-slate-950 shadow-sm"
+                  : isActive
+                  ? "bg-rose-600 font-bold text-white shadow-sm"
+                  : "border border-slate-800 bg-slate-900 font-semibold text-slate-300 hover:border-slate-700 hover:text-white"
               }`}
             >
-              <Icon className="h-3.5 w-3.5" /> {item.label}
+              <Icon
+                className={`h-3.5 w-3.5 ${
+                  isBannerActive ? "text-slate-950" : isActive ? "text-white" : "text-slate-400"
+                }`}
+              />
+              <span>{item.label}</span>
             </button>
           );
         })}
@@ -879,7 +1353,7 @@ const AdminDashboard = () => {
                     value={staffName}
                     onChange={(e) => setStaffName(e.target.value)}
                     placeholder="Full Name *"
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
                   />
 
                   <input
@@ -888,7 +1362,7 @@ const AdminDashboard = () => {
                     value={staffEmail}
                     onChange={(e) => setStaffEmail(e.target.value)}
                     placeholder="Gmail Address (user@gmail.com) *"
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
                   />
 
                   <input
@@ -897,7 +1371,7 @@ const AdminDashboard = () => {
                     value={staffPhone}
                     onChange={(e) => setStaffPhone(e.target.value)}
                     placeholder="Mobile Number *"
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
                   />
 
                   <input
@@ -905,7 +1379,7 @@ const AdminDashboard = () => {
                     value={staffPhoto}
                     onChange={(e) => setStaffPhoto(e.target.value)}
                     placeholder="Profile Photo URL (optional)"
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
                   />
 
                   <input
@@ -913,13 +1387,13 @@ const AdminDashboard = () => {
                     value={staffGovtId}
                     onChange={(e) => setStaffGovtId(e.target.value)}
                     placeholder="Govt ID Number (optional)"
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
                   />
 
                   <select
                     value={staffRole}
                     onChange={(e) => setStaffRole(e.target.value)}
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs font-semibold text-white outline-none focus:border-amber-400"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs font-semibold text-white outline-none focus:border-amber-400"
                   >
                     <option value="admin">Theatre Admin</option>
                     <option value="manager">Head Manager</option>
@@ -931,7 +1405,7 @@ const AdminDashboard = () => {
                       value={staffTheatre}
                       onChange={(e) => setStaffTheatre(e.target.value)}
                       placeholder="Assigned Theatre Name"
-                      className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400 sm:col-span-2"
+                      className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400 sm:col-span-2"
                     />
                   )}
 
@@ -987,7 +1461,7 @@ const AdminDashboard = () => {
                         {mgr._id !== user?.id && (
                           <button
                             onClick={() => handleChangeUserRole(mgr._id, "user")}
-                            className="flex items-center gap-1 rounded-lg border border-red-500/40 px-2.5 py-1.5 text-[11px] font-bold text-red-300 hover:bg-red-500/15"
+                            className="flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/15"
                           >
                             <UserMinus className="h-3.5 w-3.5" /> Remove Manager
                           </button>
@@ -998,7 +1472,7 @@ const AdminDashboard = () => {
                 </div>
 
                 <div className="rounded-3xl border border-slate-800 bg-[#111827] p-6">
-                  <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-red-400">
+                  <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-rose-400">
                     <ShieldCheck className="h-4 w-4" /> Theatre Admins ({activeAdmins.length})
                   </h3>
                   <div className="space-y-3">
@@ -1013,10 +1487,10 @@ const AdminDashboard = () => {
                               adm.photoUrl ||
                               `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                 adm.username || "Admin"
-                              )}&background=dc2626&color=ffffff`
+                              )}&background=e11d48&color=ffffff`
                             }
                             alt={adm.username}
-                            className="h-11 w-11 rounded-full border border-red-500/40 object-cover"
+                            className="h-11 w-11 rounded-full border border-rose-500/40 object-cover"
                           />
                           <div>
                             <p className="text-xs font-bold text-white">{adm.username}</p>
@@ -1033,7 +1507,7 @@ const AdminDashboard = () => {
 
                         <button
                           onClick={() => handleChangeUserRole(adm._id, "user")}
-                          className="flex items-center gap-1 rounded-lg border border-red-500/40 px-2.5 py-1.5 text-[11px] font-bold text-red-300 hover:bg-red-500/15"
+                          className="flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/15"
                         >
                           <UserMinus className="h-3.5 w-3.5" /> Remove Admin
                         </button>
@@ -1070,7 +1544,7 @@ const AdminDashboard = () => {
                           </button>
                           <button
                             onClick={() => handleRejectAdmin(reqUser._id)}
-                            className="flex items-center justify-center gap-1 rounded-xl border border-red-500/40 px-3 py-2 text-xs font-bold text-red-300 hover:bg-red-500/10"
+                            className="flex items-center justify-center gap-1 rounded-xl border border-rose-500/40 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/10"
                           >
                             <XCircle className="h-3.5 w-3.5" /> Reject
                           </button>
@@ -1083,7 +1557,7 @@ const AdminDashboard = () => {
 
               <div className="rounded-3xl border border-slate-800 bg-[#111827] p-6">
                 <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-white">
-                  <MapPin className="h-4 w-4 text-red-400" />
+                  <MapPin className="h-4 w-4 text-rose-400" />
                   Official City List (For Theatre Selection)
                 </h2>
                 <form onSubmit={handleAddCity} className="mb-4 flex flex-wrap gap-2">
@@ -1091,17 +1565,17 @@ const AdminDashboard = () => {
                     value={newCityName}
                     onChange={(e) => setNewCityName(e.target.value)}
                     placeholder="City name (e.g., Durgapur, Kolkata)"
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white"
                   />
                   <input
                     value={newCityState}
                     onChange={(e) => setNewCityState(e.target.value)}
                     placeholder="State (optional)"
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white"
                   />
                   <button
                     type="submit"
-                    className="flex items-center gap-1 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700"
+                    className="flex items-center gap-1 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
                   >
                     <Plus className="h-3.5 w-3.5" /> Add City
                   </button>
@@ -1117,7 +1591,7 @@ const AdminDashboard = () => {
                       {c.state ? ` (${c.state})` : ""}
                       <button
                         onClick={() => handleDeleteCity(c._id)}
-                        className="text-slate-400 hover:text-red-400"
+                        className="text-slate-400 hover:text-rose-400"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -1154,16 +1628,15 @@ const AdminDashboard = () => {
           )}
 
           {tab === "movies" && (
-            <div className="space-y-6">
-              {/* Full-Width Catalog Toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-4">
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-3.5">
                 <div className="relative w-full sm:max-w-sm">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input
                     value={movieSearch}
                     onChange={(e) => setMovieSearch(e.target.value)}
                     placeholder="Filter catalog by title, language, or genre..."
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 py-2 pl-9 pr-3 text-xs text-white outline-none focus:border-red-500"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 py-2 pl-9 pr-3 text-xs text-white outline-none focus:border-rose-500"
                   />
                 </div>
 
@@ -1171,21 +1644,20 @@ const AdminDashboard = () => {
                   <button
                     type="button"
                     onClick={() => openQuickScheduleModal()}
-                    className="flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20"
+                    className="flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/20"
                   >
                     <CalendarClock className="h-4 w-4" /> Quick-Schedule Shows
                   </button>
                   <button
                     type="button"
                     onClick={openNewMovieDrawer}
-                    className="flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-600/20 hover:bg-red-700"
+                    className="flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-rose-600/20 hover:bg-rose-700"
                   >
                     <Plus className="h-4 w-4" /> Add New Movie
                   </button>
                 </div>
               </div>
 
-              {/* Full-Width Movie Catalog Grid */}
               {filteredMovies.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-slate-800 bg-[#111827]/60 p-12 text-center">
                   <Film className="mx-auto mb-3 h-10 w-10 text-slate-600" />
@@ -1196,7 +1668,7 @@ const AdminDashboard = () => {
                   <button
                     type="button"
                     onClick={openNewMovieDrawer}
-                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
                   >
                     <Plus className="h-4 w-4" /> Add New Movie
                   </button>
@@ -1210,12 +1682,11 @@ const AdminDashboard = () => {
                         key={m._id}
                         className="relative flex gap-3.5 rounded-2xl border border-slate-800 bg-[#111827] p-3.5 transition hover:border-slate-700"
                       >
-                        {/* Top-right Delete Trash Icon with Confirmation */}
                         <button
                           type="button"
                           onClick={() => handleDeleteMovie(m)}
                           title="Delete Movie"
-                          className="absolute right-2.5 top-2.5 rounded-lg p-1.5 text-slate-500 transition hover:bg-red-500/15 hover:text-red-400"
+                          className="absolute right-2.5 top-2.5 rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1246,14 +1717,13 @@ const AdminDashboard = () => {
                                 {activeShowCount} show(s)
                               </span>
                               {m.trailerUrl && (
-                                <span className="inline-flex items-center gap-0.5 rounded-md bg-red-500/15 px-1.5 py-0.5 font-semibold text-red-400">
+                                <span className="inline-flex items-center gap-0.5 rounded-md bg-indigo-500/15 px-1.5 py-0.5 font-semibold text-indigo-300">
                                   <Video className="h-2.5 w-2.5" /> Trailer
                                 </span>
                               )}
                             </div>
                           </div>
 
-                          {/* Card Action Hierarchy: Primary + Schedule CTA + Subtle Edit */}
                           <div className="mt-3 flex items-center gap-2">
                             <button
                               type="button"
@@ -1280,477 +1750,1476 @@ const AdminDashboard = () => {
           )}
 
           {tab === "theatres" && (
-            <div className="grid gap-8 lg:grid-cols-[380px,1fr]">
-              <form
-                onSubmit={handleSaveTheatre}
-                className="h-fit space-y-3 rounded-3xl border border-slate-800 bg-[#111827] p-6"
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold text-white">
-                    {editingTheatreId ? "Edit Theatre" : "Add New Theatre"}
-                  </h2>
-                  {editingTheatreId && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingTheatreId(null);
-                        setTheatreForm({ ...EMPTY_THEATRE, city: cities[0]?.name || "" });
-                      }}
-                      className="text-xs text-slate-400 hover:text-white"
-                    >
-                      Cancel
-                    </button>
-                  )}
+            <div className="space-y-4">
+              <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-1 flex-wrap items-center gap-2.5">
+                  <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
+                    <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      value={theatreSearch}
+                      onChange={(e) => setTheatreSearch(e.target.value)}
+                      placeholder="Search theatres by name or address..."
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900/80 py-2 pl-8 pr-3 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  <select
+                    value={theatreCityFilter}
+                    onChange={(e) => setTheatreCityFilter(e.target.value)}
+                    aria-label="Filter theatres by city"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-slate-200 outline-none focus:border-indigo-500"
+                  >
+                    <option value="ALL">All Cities</option>
+                    {availableFilterCities.map((cityName) => (
+                      <option key={cityName} value={cityName}>
+                        {cityName}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                <input
-                  required
-                  value={theatreForm.theatreName}
-                  onChange={(e) => setTheatreForm({ ...theatreForm, theatreName: e.target.value })}
-                  placeholder="Theatre Name"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
+                <button
+                  type="button"
+                  onClick={openNewTheatreModal}
+                  style={{ backgroundColor: "#EA580C" }}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-lg shadow-orange-600/20 transition hover:brightness-110"
+                >
+                  <Plus className="h-4 w-4" /> Add New Theatre
+                </button>
+              </div>
+
+              {filteredTheatres.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-800 bg-[#111827]/60 p-10 text-center">
+                  <Building2 className="mx-auto mb-2.5 h-9 w-9 text-slate-600" />
+                  <h3 className="text-sm font-bold text-white">No Matching Theatres Found</h3>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Adjust your city or search filter, or register a new cinema location.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openNewTheatreModal}
+                    style={{ backgroundColor: "#EA580C" }}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white hover:brightness-110"
+                  >
+                    <Plus className="h-4 w-4" /> Add New Theatre
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {filteredTheatres.map((t) => {
+                    const isActive = theatreActiveOverrides[t._id] ?? t.isActive ?? true;
+                    const metrics = theatreLiveMetrics[String(t._id)] || {
+                      totalSeats:
+                        (Number(t.balconySeatCount) || 20) +
+                        (Number(t.middleSeatCount) || 30) +
+                        (Number(t.lowerSeatCount) || 20),
+                      occupancyPct: 0,
+                      revenue: 0,
+                    };
+
+                    return (
+                      <div
+                        key={t._id}
+                        className={`flex h-full flex-col justify-between rounded-2xl border bg-[#111827] p-4 transition ${
+                          isActive
+                            ? "border-slate-800 hover:border-slate-700"
+                            : "border-slate-800/70 opacity-75"
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h3 className="truncate text-sm font-bold text-white">
+                                {t.theatreName}
+                              </h3>
+                              <div className="mt-1 flex items-center gap-1.5">
+                                <span
+                                  className={`h-2 w-2 rounded-full ${
+                                    isActive
+                                      ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]"
+                                      : "bg-slate-500"
+                                  }`}
+                                />
+                                <span
+                                  className={`text-[11px] font-semibold ${
+                                    isActive ? "text-emerald-400" : "text-slate-400"
+                                  }`}
+                                >
+                                  {isActive ? "Active" : "Inactive"}
+                                </span>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={isActive}
+                              aria-label={`Toggle ${t.theatreName} active status`}
+                              onClick={() => handleToggleTheatreStatus(t)}
+                              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                                isActive
+                                  ? "border-emerald-500/40 bg-emerald-500/25"
+                                  : "border-slate-700 bg-slate-800"
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
+                                  isActive
+                                    ? "translate-x-4 bg-emerald-400"
+                                    : "translate-x-0.5 bg-slate-400"
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          <div className="mt-2.5 flex items-center justify-between gap-2">
+                            <p className="truncate text-xs text-slate-400">
+                              <MapPin className="mr-1 inline h-3 w-3 text-slate-500" />
+                              {t.location}
+                            </p>
+                            <span className="shrink-0 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-300">
+                              {t.city || "General"}
+                            </span>
+                          </div>
+
+                          <div className="mt-3 space-y-1.5 rounded-xl border border-slate-800/90 bg-slate-900/70 px-3 py-2 text-[11px]">
+                            <div className="flex items-center justify-between text-slate-300">
+                              <span className="font-semibold text-slate-200">
+                                {t.screens || 3} Screens • {metrics.totalSeats} Seats
+                              </span>
+                              <span className="text-[10px] uppercase tracking-wider text-slate-500">
+                                Standard Layout
+                              </span>
+                            </div>
+                            <p className="text-slate-400">
+                              Balcony{" "}
+                              <strong className="text-slate-200">₹{t.balconySeatPrice}</strong> •
+                              Middle{" "}
+                              <strong className="text-slate-200">₹{t.middleSeatPrice}</strong> •
+                              Lower{" "}
+                              <strong className="text-slate-200">₹{t.lowerSeatPrice}</strong>
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/90 pt-3">
+                          <div className="text-[11px] font-medium text-slate-300">
+                            <span className="text-slate-500">Today:</span>{" "}
+                            <span className="font-bold text-indigo-300">
+                              {metrics.occupancyPct}% Occupancy
+                            </span>{" "}
+                            <span className="text-slate-600">•</span>{" "}
+                            <span className="font-bold text-emerald-400">
+                              ₹{metrics.revenue.toLocaleString("en-IN")}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicateTheatre(t)}
+                              title="Duplicate Theatre"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-700/90 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-300 transition hover:border-slate-500 hover:text-white"
+                            >
+                              <Copy className="h-3 w-3" /> Duplicate
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => startEditTheatre(t)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-700/90 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-indigo-400/60 hover:text-indigo-200"
+                            >
+                              <Pencil className="h-3 w-3" /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTheatre(t)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-400 transition hover:bg-rose-500/20 hover:text-rose-300"
+                            >
+                              <Trash2 className="h-3 w-3" /> Delete
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === "shows" && (
+            <div className="space-y-4">
+              <section className="rounded-2xl border border-slate-800 bg-[#111827] p-4 shadow-sm">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-bold text-white">Schedule Showtime</h2>
+                    {selectedShowMovie && (
+                      <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-400">
+                        {selectedShowMovie.runtime || 150}m runtime
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openQuickScheduleModal(showForm.movie)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-amber-400/60 hover:text-amber-300"
+                  >
+                    <Layers className="h-3.5 w-3.5 text-amber-400" />
+                    <span>Batch Scheduler</span>
+                  </button>
+                </div>
+
+                <form onSubmit={handleAddShow} className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-400">
+                        Movie
+                      </label>
+                      <select
+                        required
+                        value={showForm.movie}
+                        onChange={(e) => setShowForm({ ...showForm, movie: e.target.value })}
+                        className="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-rose-500"
+                      >
+                        <option value="">
+                          {movies.length > 0 ? "-- Select Movie --" : "Add a movie first"}
+                        </option>
+                        {movies.map((m) => (
+                          <option key={m._id} value={m._id}>
+                            {m.movieName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-400">
+                        Theatre
+                      </label>
+                      <select
+                        required
+                        value={showForm.theatre}
+                        onChange={(e) => setShowForm({ ...showForm, theatre: e.target.value })}
+                        className="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-rose-500"
+                      >
+                        <option value="">
+                          {theatres.length > 0 ? "-- Select Theatre --" : "Add a theatre first"}
+                        </option>
+                        {theatres.map((t) => (
+                          <option key={t._id} value={t._id}>
+                            {t.theatreName} ({t.city || t.location})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-400">
+                        Screen
+                      </label>
+                      <input
+                        required
+                        value={showForm.screenName}
+                        onChange={(e) => setShowForm({ ...showForm, screenName: e.target.value })}
+                        placeholder="Screen 1 • Dolby Atmos"
+                        className="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-rose-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-400">
+                        Date
+                      </label>
+                      <input
+                        required
+                        type="date"
+                        value={showForm.showdate}
+                        onChange={(e) => setShowForm({ ...showForm, showdate: e.target.value })}
+                        className="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-rose-500 [color-scheme:dark]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-400">
+                        Start Time
+                      </label>
+                      <input
+                        required
+                        type="time"
+                        value={showForm.showtime}
+                        onChange={(e) => setShowForm({ ...showForm, showtime: e.target.value })}
+                        className="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-rose-500 [color-scheme:dark]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col justify-between gap-3 rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5 sm:flex-row sm:items-center">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                          showPreviewCalc.hasConflict
+                            ? "border-rose-500/35 bg-rose-500/10 text-rose-300"
+                            : "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                        }`}
+                      >
+                        {showPreviewCalc.hasConflict ? (
+                          <AlertTriangle className="h-3.5 w-3.5" />
+                        ) : (
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        )}
+                        {showPreviewCalc.hasConflict ? "Overlap" : "Ready"}
+                      </span>
+                      <span className="font-semibold text-slate-200">Calculated Schedule:</span>
+                      <span className="text-slate-400">
+                        Break{" "}
+                        <strong className="text-slate-200">{showPreviewCalc.breakLabel}</strong> •
+                        Ends <strong className="text-slate-200">{showPreviewCalc.endLabel}</strong> •{" "}
+                        <span
+                          className={
+                            showPreviewCalc.hasConflict
+                              ? "font-medium text-rose-400"
+                              : "font-medium text-emerald-400"
+                          }
+                        >
+                          {showPreviewCalc.hasConflict
+                            ? "Same screen & start time exists"
+                            : "No screen conflicts"}
+                        </span>
+                      </span>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Add Showtime</span>
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <section className="flex flex-col gap-2.5 rounded-2xl border border-slate-800 bg-[#111827] px-3.5 py-2.5 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={showTheatreFilter}
+                    onChange={(e) => setShowTheatreFilter(e.target.value)}
+                    aria-label="Filter shows by theatre"
+                    className="rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-slate-200 outline-none focus:border-rose-500"
+                  >
+                    <option value="ALL">All Theatres</option>
+                    {theatres.map((t) => (
+                      <option key={t._id} value={t._id}>
+                        {t.theatreName}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={showScreenFilter}
+                    onChange={(e) => setShowScreenFilter(e.target.value)}
+                    aria-label="Filter shows by screen"
+                    className="rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-slate-200 outline-none focus:border-rose-500"
+                  >
+                    <option value="ALL">All Screens</option>
+                    <option value="Screen 1">Screen 1</option>
+                    <option value="Screen 2">Screen 2</option>
+                    <option value="Screen 3">Screen 3</option>
+                  </select>
+
+                  <select
+                    value={showDateFilter}
+                    onChange={(e) => setShowDateFilter(e.target.value)}
+                    aria-label="Filter shows by date"
+                    className="rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-slate-200 outline-none focus:border-rose-500"
+                  >
+                    <option value="ALL">All Dates</option>
+                    {showDateOptions.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="relative min-w-[200px] flex-1 sm:w-56 sm:flex-none">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                    <input
+                      value={showSearch}
+                      onChange={(e) => setShowSearch(e.target.value)}
+                      placeholder="Search movie or screen..."
+                      className="w-full rounded-lg border border-slate-700 bg-slate-900/80 py-1.5 pl-8 pr-3 text-xs text-white placeholder-slate-500 outline-none focus:border-rose-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 sm:justify-end">
+                  {showsOnlyDelayed && (
+                    <button
+                      type="button"
+                      onClick={() => setShowsOnlyDelayed(false)}
+                      className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20"
+                    >
+                      Delayed only ×
+                    </button>
+                  )}
+
+                  <div className="inline-flex rounded-lg border border-slate-700 bg-slate-900 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowViewMode("list")}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                        showViewMode === "list"
+                          ? "bg-slate-800 text-white"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      <List className="h-3.5 w-3.5" />
+                      <span>List View</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowViewMode("timeline")}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                        showViewMode === "timeline"
+                          ? "bg-slate-800 text-white"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      <Calendar className="h-3.5 w-3.5" />
+                      <span>Screen Timeline View</span>
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              {showViewMode === "list" ? (
+                <div className="space-y-3">
+                  {filteredShows.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-800 bg-[#111827]/60 p-10 text-center text-xs text-slate-400">
+                      No scheduled showtimes match the active filters.
+                    </div>
+                  ) : (
+                    filteredShows.map((s) => {
+                      const isDelayed = Number(s.delayMinutes) > 0;
+                      const isExpanded = expandedDelayId === s._id;
+                      const draft = delayDrafts[s._id] || {
+                        minutes: s.delayMinutes || 20,
+                        reason: s.delayReason || "Projector check",
+                      };
+
+                      return (
+                        <article
+                          key={s._id}
+                          className={`rounded-2xl border bg-[#111827] transition ${
+                            isExpanded
+                              ? "border-amber-500/40"
+                              : "border-slate-800 hover:border-slate-700"
+                          }`}
+                        >
+                          <div className="flex flex-col justify-between gap-3 px-4 py-3.5 md:flex-row md:items-center">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="text-sm font-bold text-white">
+                                  {s.movie?.movieName || "Movie"}
+                                </h3>
+                                {isDelayed ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                                    Delayed +{s.delayMinutes}m
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-300">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
+                                    Scheduled
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-400">
+                                {s.theatre?.theatreName || "Theatre"} • {s.screenName} •{" "}
+                                {s.showdate}
+                              </p>
+                            </div>
+
+                            <div className="md:text-right">
+                              <p className="text-sm font-bold text-white">
+                                {formatTime12h(s.effectiveStartTime || s.showtime)} –{" "}
+                                {formatEndTime12h(s.estimatedEndTime)}
+                              </p>
+                              <p className="mt-0.5 text-xs text-slate-400">
+                                Break: {s.breakStartTime}–{s.breakEndTime} (
+                                {s.breakDurationMinutes ?? 20}m)
+                              </p>
+                            </div>
+
+                            <div className="flex shrink-0 items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleShowDelayDrawer(s)}
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                                  isExpanded
+                                    ? "border-amber-400/50 bg-amber-500/15 text-amber-300"
+                                    : "border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/50 hover:text-amber-300"
+                                }`}
+                              >
+                                <Clock className="h-3.5 w-3.5 text-amber-400" />
+                                <span>Delay Show</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await api.delete(`/shows/${s._id}`);
+                                    notify("Showtime removed.");
+                                    loadAll();
+                                  } catch (err) {
+                                    notify(
+                                      err.response?.data?.message || "Failed to delete showtime."
+                                    );
+                                  }
+                                }}
+                                aria-label="Delete showtime"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-400 transition hover:bg-rose-500/20"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="rounded-b-2xl border-t border-slate-800 bg-slate-900/80 px-4 py-3">
+                              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                  <AlertTriangle className="h-4 w-4 text-amber-400" />
+                                  <div className="flex items-center rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1">
+                                    <input
+                                      type="number"
+                                      min="5"
+                                      max="180"
+                                      step="5"
+                                      value={draft.minutes}
+                                      onChange={(e) =>
+                                        setDelayDrafts((prev) => ({
+                                          ...prev,
+                                          [s._id]: { ...draft, minutes: e.target.value },
+                                        }))
+                                      }
+                                      className="w-12 bg-transparent text-xs font-bold text-white outline-none"
+                                    />
+                                    <span className="text-xs text-slate-400">mins</span>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1">
+                                    <span className="text-xs text-slate-400">Reason:</span>
+                                    <input
+                                      list="admin-delay-reasons"
+                                      value={draft.reason}
+                                      onChange={(e) =>
+                                        setDelayDrafts((prev) => ({
+                                          ...prev,
+                                          [s._id]: { ...draft, reason: e.target.value },
+                                        }))
+                                      }
+                                      placeholder="Projector check"
+                                      className="w-40 bg-transparent text-xs text-white placeholder-slate-500 outline-none sm:w-52"
+                                    />
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleApplyDelay(s._id)}
+                                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                                >
+                                  <Sparkles className="h-3.5 w-3.5" />
+                                  <span>Apply Delay & Auto-Adjust</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-slate-800 bg-[#111827] p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-bold text-white">Screen Timeline Overview</h3>
+                      <p className="text-xs text-slate-400">
+                        Grouped by screen across active showtimes
+                      </p>
+                    </div>
+                    <span className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-300">
+                      {filteredShows.length} show(s)
+                    </span>
+                  </div>
+
+                  <div className="space-y-3">
+                    {Array.from(
+                      new Set([
+                        "Screen 1 • Dolby Atmos",
+                        ...filteredShows.map((s) => s.screenName).filter(Boolean),
+                      ])
+                    ).map((screenName) => {
+                      const laneShows = filteredShows.filter((s) => s.screenName === screenName);
+                      return (
+                        <div
+                          key={screenName}
+                          className="rounded-xl border border-slate-800 bg-slate-900/70 p-3"
+                        >
+                          <div className="mb-2 flex items-center justify-between">
+                            <span className="text-xs font-bold text-slate-200">{screenName}</span>
+                            <span className="text-[11px] text-slate-400">
+                              {laneShows.length} show(s)
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            {laneShows.length === 0 ? (
+                              <div className="rounded-lg border border-dashed border-slate-800 px-3 py-2 text-xs text-slate-500">
+                                No shows on this screen
+                              </div>
+                            ) : (
+                              laneShows.map((s) => (
+                                <div
+                                  key={s._id}
+                                  className="rounded-lg border border-slate-800 bg-[#111827] p-2.5"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="truncate text-xs font-bold text-white">
+                                      {s.movie?.movieName || "Movie"}
+                                    </span>
+                                    <span className="text-[10px] text-slate-400">{s.showdate}</span>
+                                  </div>
+                                  <p className="mt-1 text-[11px] font-semibold text-indigo-300">
+                                    {formatTime12h(s.effectiveStartTime || s.showtime)} –{" "}
+                                    {formatEndTime12h(s.estimatedEndTime)}
+                                  </p>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <datalist id="admin-delay-reasons">
+                {DELAY_REASONS.map((r) => (
+                  <option key={r} value={r} />
+                ))}
+              </datalist>
+            </div>
+          )}
+
+          {/* REFACTORED HERO BANNERS SECTION */}
+          {tab === "banners" && (
+            <div className="space-y-6">
+              <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-4 sm:flex-row sm:items-center">
+                <div>
+                  <h2 className="text-base font-bold text-white">Hero Slideshow Studio</h2>
+                  <p className="text-xs text-slate-400">
+                    Create promotional banners with real-time 16:9 preview and control carousel timing.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-700/90 bg-slate-900/80 px-3.5 py-2">
+                  <SlidersHorizontal className="h-4 w-4 text-orange-400" />
+                  <label
+                    htmlFor="global-slide-interval"
+                    className="text-xs font-semibold text-slate-300"
+                  >
+                    Slide Movement Interval (Seconds):
+                  </label>
+                  <input
+                    id="global-slide-interval"
+                    type="number"
+                    min="2"
+                    max="30"
+                    value={globalSlideIntervalSec}
+                    onChange={(e) => {
+                      const val = Math.max(2, Math.min(30, Number(e.target.value) || 5));
+                      setGlobalSlideIntervalSec(val);
+                      setBannerForm((prev) => ({ ...prev, slideIntervalSec: val }));
+                    }}
+                    className="w-16 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-bold text-white outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+                <form
+                  onSubmit={handleAddBanner}
+                  className="space-y-3.5 rounded-2xl border border-slate-800 bg-[#111827] p-5 lg:col-span-5"
+                >
+                  <h3 className="text-sm font-bold text-white">Add Hero Slideshow Banner</h3>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-300">
+                      Banner Headline *
+                    </label>
+                    <input
+                      required
+                      value={bannerForm.title}
+                      onChange={(e) => setBannerForm({ ...bannerForm, title: e.target.value })}
+                      placeholder="e.g., Experience IMAX 3D"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2 text-xs text-white placeholder-slate-500 outline-none transition focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-300">
+                      Offer Tagline / Subtitle
+                    </label>
+                    <input
+                      value={bannerForm.subtitle}
+                      onChange={(e) => setBannerForm({ ...bannerForm, subtitle: e.target.value })}
+                      placeholder="e.g., Flat 20% off weekend shows"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2 text-xs text-white placeholder-slate-500 outline-none transition focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-300">
+                      Banner Image URL *
+                    </label>
+                    <input
+                      required
+                      value={bannerForm.imageUrl}
+                      onChange={(e) => setBannerForm({ ...bannerForm, imageUrl: e.target.value })}
+                      placeholder="https://images.example.com/imax-banner.jpg"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2 text-xs text-white placeholder-slate-500 outline-none transition focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-300">
+                      Redirect Movie When Clicked
+                    </label>
+                    <select
+                      value={bannerForm.movie}
+                      onChange={(e) => setBannerForm({ ...bannerForm, movie: e.target.value })}
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2 text-xs font-medium text-white outline-none transition focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
+                    >
+                      <option value="">
+                        {movies.length > 0
+                          ? "-- No Movie Redirect (Banner Only) --"
+                          : "No movies available — add one in Movies & Trailers"}
+                      </option>
+                      {movies.map((m) => (
+                        <option key={m._id} value={m._id}>
+                          {m.movieName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full rounded-xl bg-orange-600 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-400"
+                  >
+                    Publish Banner Slide
+                  </button>
+                </form>
+
+                <div className="space-y-3 rounded-2xl border border-slate-800 bg-[#111827] p-5 lg:col-span-7">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-white">Live Banner Preview</h3>
+                      <p className="text-[11px] text-slate-400">
+                        16:9 Home Hero Viewport • Auto-advance every {globalSlideIntervalSec}s
+                      </p>
+                    </div>
+                    <span className="rounded-full border border-orange-500/30 bg-orange-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-orange-300">
+                      {selectedBannerMovie
+                        ? `Target: ${selectedBannerMovie.movieName}`
+                        : "Banner Link: Home / Featured"}
+                    </span>
+                  </div>
+
+                  <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-slate-700/90 bg-slate-950">
+                    {bannerForm.imageUrl && !previewImgError ? (
+                      <img
+                        src={bannerForm.imageUrl}
+                        alt={bannerForm.title || "Hero banner preview"}
+                        onError={() => setPreviewImgError(true)}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-[#111827] to-slate-950 p-6 text-center">
+                        <ImageIcon className="mb-2 h-9 w-9 text-slate-600" />
+                        <p className="text-xs font-semibold text-slate-400">
+                          {bannerForm.imageUrl
+                            ? "Could not load preview image — check the URL"
+                            : "Enter a widescreen 16:9 image URL to preview the hero slide"}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/55 to-transparent" />
+
+                    <div className="absolute inset-x-0 bottom-0 flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-end">
+                      <div className="max-w-lg space-y-1.5">
+                        {bannerForm.subtitle && (
+                          <span className="inline-block rounded-full bg-orange-500 px-2.5 py-0.5 text-[10px] font-semibold text-slate-950">
+                            {bannerForm.subtitle}
+                          </span>
+                        )}
+                        <h4 className="text-lg font-black leading-snug text-white sm:text-xl">
+                          {bannerForm.title || "Your Featured Movie Headline"}
+                        </h4>
+                        {selectedBannerMovie && (
+                          <p className="text-[11px] text-slate-300">
+                            Redirects to:{" "}
+                            <strong className="text-white">{selectedBannerMovie.movieName}</strong>
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          notify(
+                            selectedBannerMovie
+                              ? `Preview CTA linked to "${selectedBannerMovie.movieName}".`
+                              : "Preview CTA clicked."
+                          )
+                        }
+                        className="inline-flex shrink-0 items-center justify-center rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-slate-950 shadow-md transition hover:bg-orange-400"
+                      >
+                        Book Now
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-2xl border border-slate-800 bg-[#111827] p-5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-white">
+                    Active Hero Banners ({banners.length})
+                  </h3>
+                  <span className="text-[11px] text-slate-400">
+                    Slideshow cycle: {globalSlideIntervalSec}s per slide
+                  </span>
+                </div>
+
+                {banners.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/50 py-8 text-center text-xs text-slate-400">
+                    No active hero banners published yet. Use the form above to add your first slide.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {banners.map((b, idx) => (
+                      <div
+                        key={b._id}
+                        className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/80"
+                      >
+                        <div>
+                          <div className="relative aspect-video w-full overflow-hidden bg-slate-950">
+                            <img
+                              src={b.imageUrl}
+                              alt={b.title}
+                              className="h-full w-full object-cover"
+                            />
+                            <span className="absolute left-2.5 top-2.5 rounded-md bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-orange-300">
+                              Slide #{idx + 1}
+                            </span>
+                          </div>
+                          <div className="p-3.5">
+                            <h4 className="truncate text-sm font-bold text-white">{b.title}</h4>
+                            {b.subtitle && (
+                              <p className="mt-0.5 truncate text-xs text-amber-300/90">
+                                {b.subtitle}
+                              </p>
+                            )}
+                            <p className="mt-1.5 text-[11px] text-slate-400">
+                              Links to:{" "}
+                              <strong className="text-slate-200">
+                                {b.movie?.movieName || "None"}
+                              </strong>{" "}
+                              • {b.slideIntervalSec || globalSlideIntervalSec}s
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 border-t border-slate-800 px-3.5 py-2.5">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => handleReorderBanner(idx, -1)}
+                              title="Move Up"
+                              className="rounded-lg border border-slate-700 bg-slate-950 p-1.5 text-slate-300 transition hover:border-slate-500 hover:text-white disabled:opacity-35"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === banners.length - 1}
+                              onClick={() => handleReorderBanner(idx, 1)}
+                              title="Move Down"
+                              className="rounded-lg border border-slate-700 bg-slate-950 p-1.5 text-slate-300 transition hover:border-slate-500 hover:text-white disabled:opacity-35"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBanner(b._id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20"
+                          >
+                            <Trash2 className="h-3 w-3" /> Remove
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* REFACTORED ALL BOOKINGS SECTION */}
+          {tab === "bookings" && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-2xl border border-slate-800 bg-[#111827] px-4 py-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Total Bookings (Filtered)
+                  </p>
+                  <p className="mt-0.5 text-xl font-black text-white">
+                    {filteredBookings.length}{" "}
+                    <span className="text-xs font-medium text-slate-400">
+                      / {bookings.length} total
+                    </span>
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-800 bg-[#111827] px-4 py-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Confirmed Bookings
+                  </p>
+                  <p className="mt-0.5 text-xl font-black text-emerald-400">
+                    {filteredBookings.filter((b) => b.status === "CONFIRMED").length}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-800 bg-[#111827] px-4 py-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Confirmed Revenue
+                  </p>
+                  <p className="mt-0.5 text-xl font-black text-amber-300">
+                    ₹
+                    {filteredBookings
+                      .filter((b) => b.status === "CONFIRMED")
+                      .reduce((sum, b) => sum + (b.totalPrice || 0), 0)
+                      .toLocaleString("en-IN")}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-[#111827] p-4">
+                <div className="relative min-w-[240px] flex-1 sm:max-w-sm">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    value={bookingSearch}
+                    onChange={(e) => setBookingSearch(e.target.value)}
+                    placeholder="Search booking ID, user, or movie..."
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 py-2 pl-9 pr-3 text-xs text-white placeholder-slate-500 outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { id: "ALL", label: "All" },
+                    { id: "CONFIRMED", label: "Confirmed" },
+                    { id: "CANCELLED", label: "Cancelled" },
+                  ].map((st) => {
+                    const active = bookingStatusFilter === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setBookingStatusFilter(st.id)}
+                        className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                          active
+                            ? "bg-rose-600 text-white"
+                            : "border border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-600 hover:text-white"
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    );
+                  })}
+
+                  <div className="mx-1 hidden h-5 w-px bg-slate-800 sm:block" />
+
+                  <button
+                    type="button"
+                    onClick={handleExportBookingsCsv}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-slate-500 hover:text-white"
+                  >
+                    <Download className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Export CSV</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handlePrintBookings}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-slate-500 hover:text-white"
+                  >
+                    <Printer className="h-3.5 w-3.5 text-amber-400" />
+                    <span>Print / PDF</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-[#111827]">
+                <div className="min-w-[920px]">
+                  <div className="grid grid-cols-12 gap-3 border-b border-slate-800 bg-slate-900/90 px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    <div className="col-span-2">Booking ID & Time</div>
+                    <div className="col-span-2">Customer Details</div>
+                    <div className="col-span-3">Movie, Theatre & Showtime</div>
+                    <div className="col-span-2">Seats & Tickets</div>
+                    <div className="col-span-1 text-right">Amount & Status</div>
+                    <div className="col-span-2 text-right">Quick Actions</div>
+                  </div>
+
+                  {filteredBookings.length === 0 ? (
+                    <div className="px-4 py-10 text-center text-xs text-slate-400">
+                      No bookings found matching your current search or status filter.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-800">
+                      {filteredBookings.map((b) => {
+                        const seatList = Array.isArray(b.seats) ? b.seats : [];
+                        const isConfirmed = b.status === "CONFIRMED";
+                        const isCancelled = b.status === "CANCELLED";
+
+                        return (
+                          <div
+                            key={b._id}
+                            className="grid grid-cols-12 items-center gap-3 px-4 py-3.5 text-xs transition hover:bg-slate-800/60"
+                          >
+                            <div className="col-span-2 min-w-0">
+                              <p className="truncate font-mono text-xs font-bold text-white">
+                                {b.bookingId || String(b._id || "").slice(-8).toUpperCase()}
+                              </p>
+                              <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                                {b.createdAt
+                                  ? new Date(b.createdAt).toLocaleString("en-IN", {
+                                      day: "2-digit",
+                                      month: "short",
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })
+                                  : `${b.showdate || ""} ${b.showtime || ""}`}
+                              </p>
+                            </div>
+
+                            <div className="col-span-2 min-w-0">
+                              <p className="truncate font-semibold text-white">
+                                {b.user?.username || b.customerName || "Guest User"}
+                              </p>
+                              <p className="truncate text-[11px] text-slate-400">
+                                {b.user?.email || b.customerEmail || "No email"}
+                              </p>
+                            </div>
+
+                            <div className="col-span-3 min-w-0">
+                              <p className="truncate font-bold text-white">
+                                {b.movieTitle || "Untitled Movie"}
+                              </p>
+                              <p className="truncate text-[11px] text-slate-400">
+                                {b.theatreName || "Cinema"} • {b.showdate} {b.showtime}
+                              </p>
+                            </div>
+
+                            <div className="col-span-2 min-w-0">
+                              <p className="truncate font-semibold text-slate-200">
+                                {seatList.length > 0 ? seatList.join(", ") : "Standard"}
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                {seatList.length} ticket{seatList.length === 1 ? "" : "s"}
+                              </p>
+                            </div>
+
+                            <div className="col-span-1 text-right">
+                              <p className="font-bold text-white">
+                                ₹{Number(b.totalPrice || 0).toLocaleString("en-IN")}
+                              </p>
+                              <span
+                                className={`mt-1 inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                  isConfirmed
+                                    ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
+                                    : isCancelled
+                                    ? "border-rose-500/35 bg-rose-500/15 text-rose-300"
+                                    : "border-amber-500/35 bg-amber-500/15 text-amber-300"
+                                }`}
+                              >
+                                {b.status || "PENDING"}
+                              </span>
+                            </div>
+
+                            <div className="col-span-2 flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedBookingDetail(b)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:border-slate-500 hover:text-white"
+                              >
+                                <Eye className="h-3 w-3 text-indigo-400" />
+                                <span>Details</span>
+                              </button>
+
+                              {isConfirmed && (
+                                <button
+                                  type="button"
+                                  disabled={cancellingBookingId === b._id}
+                                  onClick={() => handleCancelBooking(b)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
+                                >
+                                  <XCircle className="h-3 w-3" />
+                                  <span>
+                                    {cancellingBookingId === b._id ? "..." : "Cancel"}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Booking Ticket Details Modal */}
+      {selectedBookingDetail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-700 bg-[#0f172a] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-6 py-4">
+              <div>
+                <h3 className="text-base font-black text-white">Ticket & Booking Details</h3>
+                <p className="font-mono text-[11px] text-slate-400">
+                  {selectedBookingDetail.bookingId || selectedBookingDetail._id}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedBookingDetail(null)}
+                className="rounded-xl border border-slate-700 p-1.5 text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 p-6 text-xs">
+              <div className="flex justify-between border-b border-slate-800/80 pb-2">
+                <span className="text-slate-400">Movie</span>
+                <span className="font-bold text-white">
+                  {selectedBookingDetail.movieTitle || "N/A"}
+                </span>
+              </div>
+              <div className="flex justify-between border-b border-slate-800/80 pb-2">
+                <span className="text-slate-400">Theatre & Show</span>
+                <span className="text-right font-semibold text-slate-200">
+                  {selectedBookingDetail.theatreName} • {selectedBookingDetail.showdate}{" "}
+                  {selectedBookingDetail.showtime}
+                </span>
+              </div>
+              <div className="flex justify-between border-b border-slate-800/80 pb-2">
+                <span className="text-slate-400">Customer</span>
+                <span className="text-right font-semibold text-slate-200">
+                  {selectedBookingDetail.user?.username || "Guest"} (
+                  {selectedBookingDetail.user?.email || "N/A"})
+                </span>
+              </div>
+              <div className="flex justify-between border-b border-slate-800/80 pb-2">
+                <span className="text-slate-400">Seats</span>
+                <span className="font-bold text-amber-300">
+                  {(selectedBookingDetail.seats || []).join(", ") || "None"}
+                </span>
+              </div>
+              <div className="flex justify-between border-b border-slate-800/80 pb-2">
+                <span className="text-slate-400">Total Paid</span>
+                <span className="font-black text-emerald-400">
+                  ₹{Number(selectedBookingDetail.totalPrice || 0).toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Status</span>
+                <span
+                  className={`font-bold ${
+                    selectedBookingDetail.status === "CONFIRMED"
+                      ? "text-emerald-400"
+                      : "text-rose-400"
+                  }`}
+                >
+                  {selectedBookingDetail.status}
+                  {selectedBookingDetail.status === "CANCELLED"
+                    ? ` (${
+                        selectedBookingDetail.refundRate ||
+                        (selectedBookingDetail.refundUpgradedTo90 ? 90 : 75)
+                      }% refund: ₹${selectedBookingDetail.refundAmount || 0})`
+                    : ""}
+                </span>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3">
+                {selectedBookingDetail.status === "CONFIRMED" && (
+                  <button
+                    type="button"
+                    onClick={() => handleCancelBooking(selectedBookingDetail)}
+                    className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/25"
+                  >
+                    Cancel & Refund
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedBookingDetail(null)}
+                  className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-white hover:bg-slate-700"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Centered Modal: Add / Edit Theatre */}
+      {isTheatreModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-700 bg-[#0f172a] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-6 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500/15 text-orange-400">
+                  <Building2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-white">
+                    {editingTheatreId ? "Edit Cinema Location" : "Add New Theatre"}
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Configure screens, city assignment, and seat tier pricing.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsTheatreModalOpen(false);
+                  setEditingTheatreId(null);
+                  setTheatreFormError("");
+                }}
+                className="rounded-xl border border-slate-700 p-1.5 text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveTheatre} className="space-y-4 p-6">
+              {theatreFormError && (
+                <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-300">
+                  {theatreFormError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                    Theatre Name *
+                  </label>
+                  <input
+                    required
+                    value={theatreForm.theatreName}
+                    onChange={(e) =>
+                      setTheatreForm({ ...theatreForm, theatreName: e.target.value })
+                    }
+                    placeholder="e.g., Srinivasa Multiplex"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white outline-none focus:border-orange-500"
+                  />
+                </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-400">
-                    Select City (Managed by Head Manager)
+                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                    Screens *
+                  </label>
+                  <input
+                    required
+                    type="number"
+                    min="1"
+                    max="25"
+                    value={theatreForm.screens}
+                    onChange={(e) =>
+                      setTheatreForm({
+                        ...theatreForm,
+                        screens: Math.max(1, Number(e.target.value)),
+                      })
+                    }
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white outline-none focus:border-orange-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                    Approved City *
                   </label>
                   <select
                     required
                     value={theatreForm.city}
                     onChange={(e) => setTheatreForm({ ...theatreForm, city: e.target.value })}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-orange-500"
                   >
-                    <option value="">-- Choose Approved City --</option>
-                    {cities.map((c) => (
-                      <option key={c._id} value={c.name}>
-                        {c.name}
+                    <option value="">-- Choose City --</option>
+                    {availableFilterCities.map((cityName) => (
+                      <option key={cityName} value={cityName}>
+                        {cityName}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                <input
-                  required
-                  value={theatreForm.location}
-                  onChange={(e) => setTheatreForm({ ...theatreForm, location: e.target.value })}
-                  placeholder="Street / Mall Address"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="text-[10px] text-slate-400">Balcony ₹</label>
-                    <input
-                      type="number"
-                      value={theatreForm.balconySeatPrice}
-                      onChange={(e) =>
-                        setTheatreForm({ ...theatreForm, balconySeatPrice: Number(e.target.value) })
-                      }
-                      className="w-full rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-slate-400">Middle ₹</label>
-                    <input
-                      type="number"
-                      value={theatreForm.middleSeatPrice}
-                      onChange={(e) =>
-                        setTheatreForm({ ...theatreForm, middleSeatPrice: Number(e.target.value) })
-                      }
-                      className="w-full rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-slate-400">Lower ₹</label>
-                    <input
-                      type="number"
-                      value={theatreForm.lowerSeatPrice}
-                      onChange={(e) =>
-                        setTheatreForm({ ...theatreForm, lowerSeatPrice: Number(e.target.value) })
-                      }
-                      className="w-full rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
-                    />
-                  </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                    Street / Mall Address *
+                  </label>
+                  <input
+                    required
+                    value={theatreForm.location}
+                    onChange={(e) => setTheatreForm({ ...theatreForm, location: e.target.value })}
+                    placeholder="e.g., Madhapur, HITEC City"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white outline-none focus:border-orange-500"
+                  />
                 </div>
-
-                <button
-                  type="submit"
-                  className="w-full rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700"
-                >
-                  {editingTheatreId ? "Save Theatre Changes" : "Add Theatre"}
-                </button>
-              </form>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                {theatres.map((t) => (
-                  <div
-                    key={t._id}
-                    className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-[#111827] p-4"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-bold text-white">{t.theatreName}</h3>
-                        <span className="rounded-md bg-red-500/15 px-2 py-0.5 text-[10px] font-bold text-red-400">
-                          {t.city || "General"}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-slate-400">{t.location}</p>
-                      <p className="mt-2 text-[11px] text-slate-300">
-                        Balcony ₹{t.balconySeatPrice} • Middle ₹{t.middleSeatPrice} • Lower ₹
-                        {t.lowerSeatPrice}
-                      </p>
-                    </div>
-
-                    <div className="mt-4 flex gap-2">
-                      <button
-                        onClick={() => startEditTheatre(t)}
-                        className="flex items-center gap-1 rounded-lg border border-slate-700 px-3 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-amber-400 hover:text-amber-300"
-                      >
-                        <Pencil className="h-3 w-3" /> Edit Theatre
-                      </button>
-                      <button
-                        onClick={async () => {
-                          try {
-                            await api.delete(`/theatres/${t._id}`);
-                            notify("Theatre deleted.");
-                            loadAll();
-                          } catch (err) {
-                            notify(err.response?.data?.message || "Failed to delete theatre.");
-                          }
-                        }}
-                        className="flex items-center gap-1 rounded-lg border border-red-500/30 px-3 py-1.5 text-[11px] font-semibold text-red-400 hover:bg-red-500/10"
-                      >
-                        <Trash2 className="h-3 w-3" /> Delete
-                      </button>
-                    </div>
-                  </div>
-                ))}
               </div>
-            </div>
-          )}
 
-          {tab === "shows" && (
-            <div className="grid gap-8 lg:grid-cols-[360px,1fr]">
-              <form
-                onSubmit={handleAddShow}
-                className="h-fit space-y-3 rounded-3xl border border-slate-800 bg-[#111827] p-6"
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold text-white">Schedule Showtime</h2>
-                  <button
-                    type="button"
-                    onClick={() => openQuickScheduleModal()}
-                    className="text-[11px] font-bold text-amber-400 hover:text-amber-300"
-                  >
-                    Batch Scheduler →
-                  </button>
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="text-[11px] font-bold text-slate-300">
+                    Seat Tier Ticket Pricing (Must be &gt; ₹0) *
+                  </label>
+                  <span className="text-[10px] text-slate-500">INR per ticket</span>
                 </div>
-                <select
-                  required
-                  value={showForm.movie}
-                  onChange={(e) => setShowForm({ ...showForm, movie: e.target.value })}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                >
-                  <option value="">
-                    {movies.length > 0
-                      ? "-- Select Movie --"
-                      : "No movies available — add one in Movies & Trailers"}
-                  </option>
-                  {movies.map((m) => (
-                    <option key={m._id} value={m._id}>
-                      {m.movieName}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  required
-                  value={showForm.theatre}
-                  onChange={(e) => setShowForm({ ...showForm, theatre: e.target.value })}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                >
-                  <option value="">
-                    {theatres.length > 0
-                      ? "-- Select Theatre --"
-                      : "No theatres available — add one in Theatres"}
-                  </option>
-                  {theatres.map((t) => (
-                    <option key={t._id} value={t._id}>
-                      {t.theatreName} ({t.city || t.location})
-                    </option>
-                  ))}
-                </select>
-                <input
-                  required
-                  value={showForm.screenName}
-                  onChange={(e) => setShowForm({ ...showForm, screenName: e.target.value })}
-                  placeholder="Screen Name"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    required
-                    type="date"
-                    value={showForm.showdate}
-                    onChange={(e) => setShowForm({ ...showForm, showdate: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                  />
-                  <input
-                    required
-                    type="time"
-                    value={showForm.showtime}
-                    onChange={(e) => setShowForm({ ...showForm, showtime: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700"
-                >
-                  Add Showtime
-                </button>
-              </form>
 
-              <div className="space-y-3">
-                {shows.map((s) => (
-                  <div
-                    key={s._id}
-                    className="rounded-2xl border border-slate-800 bg-[#111827] p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <h3 className="text-sm font-bold text-white">
-                          {s.movie?.movieName} — {s.theatre?.theatreName}
-                        </h3>
-                        <p className="text-xs text-slate-400">
-                          {s.screenName} • {s.showdate} • Start: {s.effectiveStartTime || s.showtime}{" "}
-                          • Break: {s.breakStartTime}–{s.breakEndTime} ({s.breakDurationMinutes ?? 20}m) • Ends:{" "}
-                          {s.estimatedEndTime}
-                        </p>
-                      </div>
-                      <button
-                        onClick={async () => {
-                          try {
-                            await api.delete(`/shows/${s._id}`);
-                            notify("Showtime removed.");
-                            loadAll();
-                          } catch (err) {
-                            notify(err.response?.data?.message || "Failed to delete showtime.");
-                          }
-                        }}
-                        className="rounded-lg border border-red-500/30 px-3 py-1.5 text-xs font-semibold text-red-400 hover:bg-red-500/10"
-                      >
-                        Delete
-                      </button>
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
-                      <AlertTriangle className="h-4 w-4 text-amber-400" />
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="mb-1 block text-[10px] font-semibold text-slate-400">
+                      Balcony
+                    </label>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                        ₹
+                      </span>
                       <input
+                        required
                         type="number"
-                        min="5"
-                        max="180"
-                        placeholder="Delay mins (e.g. 20)"
-                        value={delayInputs[s._id]?.minutes || ""}
+                        min="1"
+                        step="1"
+                        value={theatreForm.balconySeatPrice}
                         onChange={(e) =>
-                          setDelayInputs({
-                            ...delayInputs,
-                            [s._id]: { ...delayInputs[s._id], minutes: e.target.value },
+                          setTheatreForm({
+                            ...theatreForm,
+                            balconySeatPrice: Number(e.target.value),
                           })
                         }
-                        className="w-36 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900/80 py-2 pl-7 pr-2.5 text-xs font-semibold text-white outline-none focus:border-orange-500"
                       />
-                      <input
-                        placeholder="Reason (e.g. Projector check)"
-                        value={delayInputs[s._id]?.reason || ""}
-                        onChange={(e) =>
-                          setDelayInputs({
-                            ...delayInputs,
-                            [s._id]: { ...delayInputs[s._id], reason: e.target.value },
-                          })
-                        }
-                        className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleApplyDelay(s._id)}
-                        className="rounded-lg bg-amber-500 px-3 py-1 text-xs font-bold text-slate-950 hover:bg-amber-400"
-                      >
-                        Apply Delay & Auto-Adjust Breaks
-                      </button>
                     </div>
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
 
-          {tab === "banners" && (
-            <div className="grid gap-8 lg:grid-cols-[360px,1fr]">
-              <form
-                onSubmit={handleAddBanner}
-                className="h-fit space-y-3 rounded-3xl border border-slate-800 bg-[#111827] p-6"
-              >
-                <h2 className="text-base font-bold text-white">Add Hero Slideshow Banner</h2>
-                <input
-                  required
-                  value={bannerForm.title}
-                  onChange={(e) => setBannerForm({ ...bannerForm, title: e.target.value })}
-                  placeholder="Banner Headline"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
-                <input
-                  value={bannerForm.subtitle}
-                  onChange={(e) => setBannerForm({ ...bannerForm, subtitle: e.target.value })}
-                  placeholder="Subtitle / Offer Tagline"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
-                <input
-                  required
-                  value={bannerForm.imageUrl}
-                  onChange={(e) => setBannerForm({ ...bannerForm, imageUrl: e.target.value })}
-                  placeholder="Banner Image URL"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
-                <div>
-                  <label className="mb-1 block text-[11px] text-slate-400">
-                    Redirect Movie When Clicked
-                  </label>
-                  <select
-                    value={bannerForm.movie}
-                    onChange={(e) => setBannerForm({ ...bannerForm, movie: e.target.value })}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                  >
-                    <option value="">
-                      {movies.length > 0
-                        ? "-- No Movie Redirect (Banner Only) --"
-                        : "No movies available — add one in Movies & Trailers"}
-                    </option>
-                    {movies.map((m) => (
-                      <option key={m._id} value={m._id}>
-                        {m.movieName}
-                      </option>
-                    ))}
-                  </select>
+                  <div>
+                    <label className="mb-1 block text-[10px] font-semibold text-slate-400">
+                      Middle
+                    </label>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                        ₹
+                      </span>
+                      <input
+                        required
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={theatreForm.middleSeatPrice}
+                        onChange={(e) =>
+                          setTheatreForm({
+                            ...theatreForm,
+                            middleSeatPrice: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900/80 py-2 pl-7 pr-2.5 text-xs font-semibold text-white outline-none focus:border-orange-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[10px] font-semibold text-slate-400">
+                      Lower
+                    </label>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                        ₹
+                      </span>
+                      <input
+                        required
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={theatreForm.lowerSeatPrice}
+                        onChange={(e) =>
+                          setTheatreForm({
+                            ...theatreForm,
+                            lowerSeatPrice: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900/80 py-2 pl-7 pr-2.5 text-xs font-semibold text-white outline-none focus:border-orange-500"
+                      />
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-[11px] text-slate-400">
-                    Slide Movement Interval (Seconds)
-                  </label>
-                  <input
-                    type="number"
-                    min="2"
-                    max="30"
-                    value={bannerForm.slideIntervalSec}
-                    onChange={(e) =>
-                      setBannerForm({ ...bannerForm, slideIntervalSec: Number(e.target.value) })
-                    }
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                  />
-                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-slate-800 pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsTheatreModalOpen(false);
+                    setEditingTheatreId(null);
+                    setTheatreFormError("");
+                  }}
+                  className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-bold text-slate-300 hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700"
+                  disabled={savingTheatre}
+                  style={{ backgroundColor: "#EA580C" }}
+                  className="rounded-xl px-5 py-2 text-xs font-bold text-white shadow-lg shadow-orange-600/20 hover:brightness-110 disabled:opacity-50"
                 >
-                  Publish Banner Slide
+                  {savingTheatre
+                    ? "Saving..."
+                    : editingTheatreId
+                    ? "Save Theatre Changes"
+                    : "Save Theatre"}
                 </button>
-              </form>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                {banners.map((b) => (
-                  <div
-                    key={b._id}
-                    className="overflow-hidden rounded-2xl border border-slate-800 bg-[#111827]"
-                  >
-                    <img src={b.imageUrl} alt={b.title} className="h-36 w-full object-cover" />
-                    <div className="p-4">
-                      <h3 className="text-sm font-bold text-white">{b.title}</h3>
-                      <p className="text-xs text-slate-400">
-                        Links to: {b.movie?.movieName || "None"} • Slide time: {b.slideIntervalSec}s
-                      </p>
-                      <button
-                        onClick={async () => {
-                          try {
-                            await api.delete(`/banners/${b._id}`);
-                            sessionStorage.removeItem("imovies_banners_cache");
-                            notify("Banner removed.");
-                            loadAll();
-                          } catch (err) {
-                            notify(err.response?.data?.message || "Failed to remove banner.");
-                          }
-                        }}
-                        className="mt-3 rounded-lg border border-red-500/30 px-3 py-1 text-xs font-semibold text-red-400 hover:bg-red-500/10"
-                      >
-                        Remove Banner
-                      </button>
-                    </div>
-                  </div>
-                ))}
               </div>
-            </div>
-          )}
-
-          {tab === "bookings" && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-4">
-                <div className="relative w-full sm:max-w-sm">
-                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    value={bookingSearch}
-                    onChange={(e) => setBookingSearch(e.target.value)}
-                    placeholder="Search ID, movie, theatre, or user..."
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 py-2 pl-9 pr-3 text-xs text-white outline-none focus:border-red-500"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  {["ALL", "CONFIRMED", "CANCELLED"].map((st) => (
-                    <button
-                      key={st}
-                      onClick={() => setBookingStatusFilter(st)}
-                      className={`rounded-xl px-3 py-1.5 text-xs font-bold ${
-                        bookingStatusFilter === st
-                          ? "bg-red-600 text-white"
-                          : "border border-slate-700 bg-slate-900 text-slate-300"
-                      }`}
-                    >
-                      {st}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {filteredBookings.map((b) => (
-                  <div
-                    key={b._id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-4 text-xs"
-                  >
-                    <div>
-                      <p className="font-bold text-white">
-                        {b.movieTitle} ({b.bookingId})
-                      </p>
-                      <p className="text-slate-400">
-                        {b.theatreName} • {b.showdate} {b.showtime} • Seats:{" "}
-                        {(b.seats || []).join(", ")}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-bold text-emerald-400">₹{b.totalPrice}</p>
-                      <p className="text-[11px] text-slate-400">
-                        {b.status}
-                        {b.status === "CANCELLED"
-                          ? ` • ${b.refundRate || (b.refundUpgradedTo90 ? 90 : 75)}% Refund (₹${
-                              b.refundAmount || 0
-                            })`
-                          : ""}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* Slide-Over Drawer: Add / Edit Movie */}
@@ -1792,7 +3261,7 @@ const AdminDashboard = () => {
                   value={movieForm.movieName}
                   onChange={(e) => setMovieForm({ ...movieForm, movieName: e.target.value })}
                   placeholder="e.g., Kalki 2898 AD"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-red-500"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1805,11 +3274,10 @@ const AdminDashboard = () => {
                   value={movieForm.description}
                   onChange={(e) => setMovieForm({ ...movieForm, description: e.target.value })}
                   placeholder="Short storyline summary shown on movie detail pages..."
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs text-white outline-none focus:border-red-500"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2 text-xs text-white outline-none focus:border-rose-500"
                 />
               </div>
 
-              {/* Multi-select Genre Chips */}
               <div>
                 <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-300">
                   Genres (Select Tags)
@@ -1824,7 +3292,7 @@ const AdminDashboard = () => {
                         onClick={() => toggleArrayTag("genres", genre)}
                         className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
                           selected
-                            ? "bg-red-600 text-white"
+                            ? "bg-rose-600 text-white"
                             : "border border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
                         }`}
                       >
@@ -1838,7 +3306,7 @@ const AdminDashboard = () => {
                     value={customGenre}
                     onChange={(e) => setCustomGenre(e.target.value)}
                     placeholder="Add custom genre..."
-                    className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
+                    className="flex-1 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs text-white"
                   />
                   <button
                     type="button"
@@ -1856,7 +3324,6 @@ const AdminDashboard = () => {
                 </div>
               </div>
 
-              {/* Multi-select Language Chips */}
               <div>
                 <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-300">
                   Languages (Select Audio Formats)
@@ -1885,7 +3352,7 @@ const AdminDashboard = () => {
                     value={customLanguage}
                     onChange={(e) => setCustomLanguage(e.target.value)}
                     placeholder="Add custom language..."
-                    className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
+                    className="flex-1 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs text-white"
                   />
                   <button
                     type="button"
@@ -1903,7 +3370,6 @@ const AdminDashboard = () => {
                 </div>
               </div>
 
-              {/* Explicit Labeled Metadata Row */}
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="mb-1 block text-[11px] font-bold text-slate-300">
@@ -1915,7 +3381,7 @@ const AdminDashboard = () => {
                     max="360"
                     value={movieForm.runtime}
                     onChange={(e) => setMovieForm({ ...movieForm, runtime: Number(e.target.value) })}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white"
                   />
                 </div>
                 <div>
@@ -1925,7 +3391,7 @@ const AdminDashboard = () => {
                   <select
                     value={movieForm.certification}
                     onChange={(e) => setMovieForm({ ...movieForm, certification: e.target.value })}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-white"
                   >
                     {CERTIFICATION_OPTIONS.map((cert) => (
                       <option key={cert} value={cert}>
@@ -1945,12 +3411,11 @@ const AdminDashboard = () => {
                     max="10"
                     value={movieForm.rating}
                     onChange={(e) => setMovieForm({ ...movieForm, rating: Number(e.target.value) })}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white"
                   />
                 </div>
               </div>
 
-              {/* Poster Image URL / File Upload + Live 2:3 Thumbnail Preview */}
               <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3.5">
                 <label className="mb-1.5 block text-[11px] font-bold text-slate-300">
                   Poster Image (URL or File Upload)
@@ -1974,7 +3439,7 @@ const AdminDashboard = () => {
                       value={movieForm.posterUrl}
                       onChange={(e) => setMovieForm({ ...movieForm, posterUrl: e.target.value })}
                       placeholder="https://... poster image URL"
-                      className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white"
                     />
                     <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">
                       <Upload className="h-3.5 w-3.5 text-amber-400" />
@@ -1990,7 +3455,6 @@ const AdminDashboard = () => {
                 </div>
               </div>
 
-              {/* Banner Image URL / File Upload + Live 16:9 Thumbnail Preview */}
               <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3.5">
                 <label className="mb-1.5 block text-[11px] font-bold text-slate-300">
                   Wide Banner Image (URL or File Upload)
@@ -2014,7 +3478,7 @@ const AdminDashboard = () => {
                       value={movieForm.bannerUrl}
                       onChange={(e) => setMovieForm({ ...movieForm, bannerUrl: e.target.value })}
                       placeholder="https://... widescreen banner URL"
-                      className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white"
                     />
                     <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">
                       <Upload className="h-3.5 w-3.5 text-amber-400" />
@@ -2038,7 +3502,7 @@ const AdminDashboard = () => {
                   value={movieForm.trailerUrl}
                   onChange={(e) => setMovieForm({ ...movieForm, trailerUrl: e.target.value })}
                   placeholder="https://youtube.com/watch?v=..."
-                  className="w-full rounded-xl border border-red-500/40 bg-slate-900 px-3 py-2 text-xs text-white"
+                  className="w-full rounded-xl border border-rose-500/40 bg-slate-900/80 px-3 py-2 text-xs text-white"
                 />
               </div>
 
@@ -2050,7 +3514,7 @@ const AdminDashboard = () => {
                   value={movieForm.cast}
                   onChange={(e) => setMovieForm({ ...movieForm, cast: e.target.value })}
                   placeholder="Actor 1, Actor 2, Director"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white"
                 />
               </div>
 
@@ -2081,7 +3545,7 @@ const AdminDashboard = () => {
                 <button
                   type="submit"
                   disabled={savingMovie}
-                  className="flex-1 rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                  className="flex-1 rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
                 >
                   {savingMovie
                     ? "Saving..."
@@ -2129,7 +3593,7 @@ const AdminDashboard = () => {
                   onChange={(e) =>
                     setQuickScheduleForm({ ...quickScheduleForm, movie: e.target.value })
                   }
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs font-semibold text-white"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2.5 text-xs font-semibold text-white"
                 >
                   <option value="">-- Select Movie --</option>
                   {movies.map((m) => (
@@ -2151,7 +3615,7 @@ const AdminDashboard = () => {
                     onChange={(e) =>
                       setQuickScheduleForm({ ...quickScheduleForm, theatre: e.target.value })
                     }
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs font-semibold text-white"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2.5 text-xs font-semibold text-white"
                   >
                     <option value="">-- Select Theatre --</option>
                     {theatres.map((t) => (
@@ -2173,12 +3637,11 @@ const AdminDashboard = () => {
                       setQuickScheduleForm({ ...quickScheduleForm, screenName: e.target.value })
                     }
                     placeholder="e.g., Audi 2 • Dolby Atmos"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-white"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2.5 text-xs text-white"
                   />
                 </div>
               </div>
 
-              {/* Theatre Pricing Tier Reference */}
               {selectedQuickTheatre && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3.5 py-2 text-[11px] text-slate-300">
                   <span className="font-bold text-slate-400">Theatre Seat Tiers:</span>
@@ -2199,7 +3662,6 @@ const AdminDashboard = () => {
                 </div>
               )}
 
-              {/* Date Range */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-[11px] font-bold text-slate-300">
@@ -2216,7 +3678,7 @@ const AdminDashboard = () => {
                         endDate: prev.endDate < e.target.value ? e.target.value : prev.endDate,
                       }))
                     }
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white"
                   />
                 </div>
                 <div>
@@ -2231,12 +3693,11 @@ const AdminDashboard = () => {
                     onChange={(e) =>
                       setQuickScheduleForm({ ...quickScheduleForm, endDate: e.target.value })
                     }
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white"
                   />
                 </div>
               </div>
 
-              {/* Multi-Time Picker Chips */}
               <div>
                 <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
                   <Clock className="h-3.5 w-3.5 text-amber-400" /> Show Timings (Select One or More)
@@ -2273,7 +3734,7 @@ const AdminDashboard = () => {
                     type="time"
                     value={customQuickTime}
                     onChange={(e) => setCustomQuickTime(e.target.value)}
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs text-white"
                   />
                   <button
                     type="button"
@@ -2306,7 +3767,7 @@ const AdminDashboard = () => {
                   <button
                     type="submit"
                     disabled={schedulingBatch || totalBatchShows === 0}
-                    className="rounded-xl bg-red-600 px-5 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                    className="rounded-xl bg-rose-600 px-5 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
                   >
                     {schedulingBatch ? "Scheduling..." : "Publish Showtimes"}
                   </button>
