@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarClock,
   CheckCircle2,
+  Clock,
   Crown,
   Film,
   Image,
@@ -16,6 +17,7 @@ import {
   ShieldCheck,
   Ticket,
   Trash2,
+  Upload,
   UserCheck,
   UserMinus,
   Users,
@@ -26,11 +28,43 @@ import {
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
+const GENRE_OPTIONS = [
+  "Action",
+  "Thriller",
+  "Drama",
+  "Sci-Fi",
+  "Comedy",
+  "Romance",
+  "Horror",
+  "Adventure",
+  "Crime",
+  "Fantasy",
+];
+
+const LANGUAGE_OPTIONS = [
+  "Hindi",
+  "English",
+  "Bengali",
+  "Telugu",
+  "Tamil",
+  "Malayalam",
+  "Kannada",
+];
+
+const CERTIFICATION_OPTIONS = ["U", "U/A", "A", "S"];
+
+const PRESET_SHOW_TIMES = [
+  { label: "10:30 AM", value: "10:30" },
+  { label: "01:45 PM", value: "13:45" },
+  { label: "06:15 PM", value: "18:15" },
+  { label: "09:30 PM", value: "21:30" },
+];
+
 const EMPTY_MOVIE = {
   movieName: "",
   description: "",
-  genres: "Action, Thriller",
-  language: "Hindi / English",
+  genres: ["Action", "Thriller"],
+  languages: ["Hindi", "English"],
   runtime: 150,
   certification: "U/A",
   rating: 8.5,
@@ -51,6 +85,33 @@ const EMPTY_THEATRE = {
   balconySeatCount: 20,
   middleSeatCount: 30,
   lowerSeatCount: 20,
+};
+
+const formatTime12h = (time24) => {
+  if (!time24 || !time24.includes(":")) return time24;
+  const [hStr, mStr] = time24.split(":");
+  let h = Number(hStr);
+  const ampm = h >= 12 ? "PM" : "AM";
+  h = h % 12 || 12;
+  return `${String(h).padStart(2, "0")}:${mStr} ${ampm}`;
+};
+
+const getDateRangeList = (startStr, endStr) => {
+  if (!startStr) return [];
+  const start = new Date(`${startStr}T00:00:00`);
+  const end = endStr ? new Date(`${endStr}T00:00:00`) : start;
+  if (Number.isNaN(start.getTime())) return [startStr];
+  if (Number.isNaN(end.getTime()) || end < start) return [startStr];
+
+  const dates = [];
+  const cursor = new Date(start);
+  let safety = 0;
+  while (cursor <= end && safety < 31) {
+    dates.push(cursor.toISOString().split("T")[0]);
+    cursor.setDate(cursor.getDate() + 1);
+    safety += 1;
+  }
+  return dates;
 };
 
 const AdminDashboard = () => {
@@ -83,8 +144,28 @@ const AdminDashboard = () => {
   const [bookingSearch, setBookingSearch] = useState("");
   const [bookingStatusFilter, setBookingStatusFilter] = useState("ALL");
 
+  // Movie Drawer & Form state
+  const [isMovieDrawerOpen, setIsMovieDrawerOpen] = useState(false);
   const [movieForm, setMovieForm] = useState(EMPTY_MOVIE);
   const [editingMovieId, setEditingMovieId] = useState(null);
+  const [customGenre, setCustomGenre] = useState("");
+  const [customLanguage, setCustomLanguage] = useState("");
+  const [scheduleAfterPublish, setScheduleAfterPublish] = useState(true);
+  const [savingMovie, setSavingMovie] = useState(false);
+  const [movieSearch, setMovieSearch] = useState("");
+
+  // Quick-Schedule Modal state
+  const [quickScheduleModalOpen, setQuickScheduleModalOpen] = useState(false);
+  const [quickScheduleForm, setQuickScheduleForm] = useState({
+    movie: "",
+    theatre: "",
+    screenName: "Screen 1 • Dolby Atmos",
+    startDate: new Date().toISOString().split("T")[0],
+    endDate: new Date().toISOString().split("T")[0],
+    timings: ["18:15", "21:30"],
+  });
+  const [customQuickTime, setCustomQuickTime] = useState("15:00");
+  const [schedulingBatch, setSchedulingBatch] = useState(false);
 
   const [theatreForm, setTheatreForm] = useState(EMPTY_THEATRE);
   const [editingTheatreId, setEditingTheatreId] = useState(null);
@@ -206,6 +287,53 @@ const AdminDashboard = () => {
     setTimeout(() => setStatusMsg(""), 4500);
   };
 
+  const openNewMovieDrawer = () => {
+    setEditingMovieId(null);
+    setMovieForm(EMPTY_MOVIE);
+    setScheduleAfterPublish(true);
+    setIsMovieDrawerOpen(true);
+  };
+
+  const openQuickScheduleModal = (movieId = "") => {
+    const today = new Date().toISOString().split("T")[0];
+    setQuickScheduleForm({
+      movie: movieId || movies[0]?._id || "",
+      theatre: theatres[0]?._id || "",
+      screenName: "Screen 1 • Dolby Atmos",
+      startDate: today,
+      endDate: today,
+      timings: ["18:15", "21:30"],
+    });
+    setQuickScheduleModalOpen(true);
+  };
+
+  const toggleArrayTag = (field, value) => {
+    setMovieForm((prev) => {
+      const current = prev[field] || [];
+      const exists = current.includes(value);
+      return {
+        ...prev,
+        [field]: exists ? current.filter((item) => item !== value) : [...current, value],
+      };
+    });
+  };
+
+  const handleImageFileUpload = (e, field) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2.5 * 1024 * 1024) {
+      notify("Please choose an image under 2.5 MB or paste an image URL.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setMovieForm((prev) => ({ ...prev, [field]: reader.result }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleAssignRoleByGmail = async (e) => {
     e.preventDefault();
     if (!staffEmail.trim()) return;
@@ -237,29 +365,61 @@ const AdminDashboard = () => {
 
   const handleSaveMovie = async (e) => {
     e.preventDefault();
+    setSavingMovie(true);
+    const payload = {
+      ...movieForm,
+      genres: movieForm.genres.join(", "),
+      language: movieForm.languages.join(" / "),
+    };
+
     try {
       if (editingMovieId) {
-        await api.put(`/movies/${editingMovieId}`, movieForm);
+        await api.put(`/movies/${editingMovieId}`, payload);
         notify(`Updated "${movieForm.movieName}" successfully.`);
         setEditingMovieId(null);
+        setMovieForm(EMPTY_MOVIE);
+        setIsMovieDrawerOpen(false);
+        await loadAll();
       } else {
-        await api.post("/movies", movieForm);
+        const { data } = await api.post("/movies", payload);
+        const createdMovieId = data?._id || data?.movie?._id || "";
         notify(`Added "${movieForm.movieName}" and notified customers.`);
+        setMovieForm(EMPTY_MOVIE);
+        setIsMovieDrawerOpen(false);
+        await loadAll();
+
+        if (scheduleAfterPublish) {
+          openQuickScheduleModal(createdMovieId);
+        }
       }
-      setMovieForm(EMPTY_MOVIE);
-      loadAll();
     } catch (err) {
       notify(err.response?.data?.message || "Failed to save movie.");
+    } finally {
+      setSavingMovie(false);
     }
   };
 
   const startEditMovie = (m) => {
+    const parsedGenres = Array.isArray(m.genres)
+      ? m.genres
+      : String(m.genres || "")
+          .split(",")
+          .map((g) => g.trim())
+          .filter(Boolean);
+
+    const parsedLanguages = Array.isArray(m.language)
+      ? m.language
+      : String(m.language || "")
+          .split(/[/,]/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+
     setEditingMovieId(m._id);
     setMovieForm({
       movieName: m.movieName || "",
       description: m.description || "",
-      genres: Array.isArray(m.genres) ? m.genres.join(", ") : m.genres || "",
-      language: m.language || "",
+      genres: parsedGenres.length ? parsedGenres : ["Action"],
+      languages: parsedLanguages.length ? parsedLanguages : ["Hindi"],
       runtime: m.runtime || 150,
       certification: m.certification || "U/A",
       rating: m.rating || 8.5,
@@ -268,6 +428,80 @@ const AdminDashboard = () => {
       trailerUrl: m.trailerUrl || "",
       cast: Array.isArray(m.cast) ? m.cast.join(", ") : m.cast || "",
     });
+    setIsMovieDrawerOpen(true);
+  };
+
+  const handleDeleteMovie = async (movie) => {
+    const confirmed = window.confirm(
+      `Delete "${movie.movieName}" from the catalog? Existing bookings remain in history, but new shows cannot be booked.`
+    );
+    if (!confirmed) return;
+    try {
+      await api.delete(`/movies/${movie._id}`);
+      notify(`Deleted "${movie.movieName}".`);
+      loadAll();
+    } catch (err) {
+      notify(err.response?.data?.message || "Failed to delete movie.");
+    }
+  };
+
+  const toggleQuickTiming = (time24) => {
+    setQuickScheduleForm((prev) => {
+      const exists = prev.timings.includes(time24);
+      return {
+        ...prev,
+        timings: exists
+          ? prev.timings.filter((t) => t !== time24)
+          : [...prev.timings, time24].sort(),
+      };
+    });
+  };
+
+  const handleBatchScheduleShows = async (e) => {
+    e.preventDefault();
+    if (!quickScheduleForm.movie || !quickScheduleForm.theatre) {
+      notify("Select both a movie and a theatre first.");
+      return;
+    }
+    if (quickScheduleForm.timings.length === 0) {
+      notify("Select at least one show timing.");
+      return;
+    }
+
+    const dates = getDateRangeList(quickScheduleForm.startDate, quickScheduleForm.endDate);
+    if (dates.length === 0) {
+      notify("Select a valid start date.");
+      return;
+    }
+
+    setSchedulingBatch(true);
+    try {
+      const requestsToRun = [];
+      for (const showdate of dates) {
+        for (const showtime of quickScheduleForm.timings) {
+          requestsToRun.push(
+            api.post("/shows", {
+              movie: quickScheduleForm.movie,
+              theatre: quickScheduleForm.theatre,
+              screenName: quickScheduleForm.screenName,
+              showdate,
+              showtime,
+            })
+          );
+        }
+      }
+
+      await Promise.all(requestsToRun);
+      notify(
+        `Scheduled ${requestsToRun.length} showtime(s) across ${dates.length} day(s)!`
+      );
+      setQuickScheduleModalOpen(false);
+      loadAll();
+    } catch (err) {
+      notify(err.response?.data?.message || "Failed to schedule showtimes.");
+    } finally {
+      setSchedulingBatch(false);
+    }
   };
 
   const handleSaveTheatre = async (e) => {
@@ -414,6 +648,33 @@ const AdminDashboard = () => {
     }
   };
 
+  const filteredMovies = useMemo(() => {
+    const q = movieSearch.trim().toLowerCase();
+    if (!q) return movies;
+    return movies.filter(
+      (m) =>
+        String(m.movieName || "").toLowerCase().includes(q) ||
+        String(m.language || "").toLowerCase().includes(q) ||
+        String(Array.isArray(m.genres) ? m.genres.join(" ") : m.genres || "")
+          .toLowerCase()
+          .includes(q)
+    );
+  }, [movies, movieSearch]);
+
+  const showCountByMovie = useMemo(() => {
+    const counts = {};
+    for (const s of shows) {
+      const id = String(s.movie?._id || s.movie || "");
+      if (id) counts[id] = (counts[id] || 0) + 1;
+    }
+    return counts;
+  }, [shows]);
+
+  const selectedQuickTheatre = useMemo(
+    () => theatres.find((t) => String(t._id) === String(quickScheduleForm.theatre)),
+    [theatres, quickScheduleForm.theatre]
+  );
+
   const filteredBookings = useMemo(() => {
     const q = bookingSearch.trim().toLowerCase();
     return bookings.filter((b) => {
@@ -462,6 +723,12 @@ const AdminDashboard = () => {
   const activeManagers = allUsers.filter((u) => u.role === "manager");
   const activeAdmins = allUsers.filter((u) => u.role === "admin" && u.isApproved);
   const regularCustomers = allUsers.filter((u) => u.role === "user");
+
+  const batchDaysCount = getDateRangeList(
+    quickScheduleForm.startDate,
+    quickScheduleForm.endDate
+  ).length;
+  const totalBatchShows = batchDaysCount * quickScheduleForm.timings.length;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
@@ -887,162 +1154,128 @@ const AdminDashboard = () => {
           )}
 
           {tab === "movies" && (
-            <div className="grid gap-8 lg:grid-cols-[380px,1fr]">
-              <form
-                onSubmit={handleSaveMovie}
-                className="h-fit space-y-3 rounded-3xl border border-slate-800 bg-[#111827] p-6"
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold text-white">
-                    {editingMovieId ? "Edit Movie & Trailer" : "Add New Movie"}
-                  </h2>
-                  {editingMovieId && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingMovieId(null);
-                        setMovieForm(EMPTY_MOVIE);
-                      }}
-                      className="text-xs text-slate-400 hover:text-white"
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </div>
-
-                <input
-                  required
-                  value={movieForm.movieName}
-                  onChange={(e) => setMovieForm({ ...movieForm, movieName: e.target.value })}
-                  placeholder="Movie Title"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
-                <textarea
-                  rows={2}
-                  value={movieForm.description}
-                  onChange={(e) => setMovieForm({ ...movieForm, description: e.target.value })}
-                  placeholder="Synopsis / Description"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
-                <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-6">
+              {/* Full-Width Catalog Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-4">
+                <div className="relative w-full sm:max-w-sm">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input
-                    value={movieForm.genres}
-                    onChange={(e) => setMovieForm({ ...movieForm, genres: e.target.value })}
-                    placeholder="Genres"
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                  />
-                  <input
-                    value={movieForm.language}
-                    onChange={(e) => setMovieForm({ ...movieForm, language: e.target.value })}
-                    placeholder="Language"
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    value={movieSearch}
+                    onChange={(e) => setMovieSearch(e.target.value)}
+                    placeholder="Filter catalog by title, language, or genre..."
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 py-2 pl-9 pr-3 text-xs text-white outline-none focus:border-red-500"
                   />
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <input
-                    type="number"
-                    value={movieForm.runtime}
-                    onChange={(e) => setMovieForm({ ...movieForm, runtime: Number(e.target.value) })}
-                    placeholder="Mins"
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                  />
-                  <input
-                    value={movieForm.certification}
-                    onChange={(e) => setMovieForm({ ...movieForm, certification: e.target.value })}
-                    placeholder="U/A"
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                  />
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={movieForm.rating}
-                    onChange={(e) => setMovieForm({ ...movieForm, rating: Number(e.target.value) })}
-                    placeholder="Rating"
-                    className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                  />
-                </div>
-                <input
-                  value={movieForm.posterUrl}
-                  onChange={(e) => setMovieForm({ ...movieForm, posterUrl: e.target.value })}
-                  placeholder="Poster Image URL"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
-                <input
-                  value={movieForm.bannerUrl}
-                  onChange={(e) => setMovieForm({ ...movieForm, bannerUrl: e.target.value })}
-                  placeholder="Banner Image URL"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
-                <input
-                  value={movieForm.trailerUrl}
-                  onChange={(e) => setMovieForm({ ...movieForm, trailerUrl: e.target.value })}
-                  placeholder="YouTube Trailer URL (https://youtube.com/watch?v=...)"
-                  className="w-full rounded-xl border border-red-500/40 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
-                <input
-                  value={movieForm.cast}
-                  onChange={(e) => setMovieForm({ ...movieForm, cast: e.target.value })}
-                  placeholder="Cast (comma separated)"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
 
-                <button
-                  type="submit"
-                  className="w-full rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700"
-                >
-                  {editingMovieId ? "Save Movie Changes" : "Publish Movie"}
-                </button>
-              </form>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                {movies.map((m) => (
-                  <div
-                    key={m._id}
-                    className="flex gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-3"
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openQuickScheduleModal()}
+                    className="flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20"
                   >
-                    <img
-                      src={m.posterUrl || "https://via.placeholder.com/90x130"}
-                      alt={m.movieName}
-                      className="h-28 w-20 rounded-xl object-cover"
-                    />
-                    <div className="flex flex-1 flex-col justify-between">
-                      <div>
-                        <h3 className="text-sm font-bold text-white">{m.movieName}</h3>
-                        <p className="text-[11px] text-slate-400">
-                          {m.language} • {m.runtime}m • ⭐ {m.rating}
-                        </p>
-                        {m.trailerUrl && (
-                          <p className="mt-1 flex items-center gap-1 text-[10px] text-red-400">
-                            <Video className="h-3 w-3" /> Trailer Linked
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => startEditMovie(m)}
-                          className="flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-amber-400 hover:text-amber-300"
-                        >
-                          <Pencil className="h-3 w-3" /> Edit
-                        </button>
-                        <button
-                          onClick={async () => {
-                            try {
-                              await api.delete(`/movies/${m._id}`);
-                              notify("Movie deleted.");
-                              loadAll();
-                            } catch (err) {
-                              notify(err.response?.data?.message || "Failed to delete movie.");
-                            }
-                          }}
-                          className="flex items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-1 text-[11px] font-semibold text-red-400 hover:bg-red-500/10"
-                        >
-                          <Trash2 className="h-3 w-3" /> Delete
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                    <CalendarClock className="h-4 w-4" /> Quick-Schedule Shows
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openNewMovieDrawer}
+                    className="flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-600/20 hover:bg-red-700"
+                  >
+                    <Plus className="h-4 w-4" /> Add New Movie
+                  </button>
+                </div>
               </div>
+
+              {/* Full-Width Movie Catalog Grid */}
+              {filteredMovies.length === 0 ? (
+                <div className="rounded-3xl border border-dashed border-slate-800 bg-[#111827]/60 p-12 text-center">
+                  <Film className="mx-auto mb-3 h-10 w-10 text-slate-600" />
+                  <h3 className="text-base font-bold text-white">No Movies in Catalog Yet</h3>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Publish your first movie and immediately schedule showtimes across your theatres.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openNewMovieDrawer}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700"
+                  >
+                    <Plus className="h-4 w-4" /> Add New Movie
+                  </button>
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredMovies.map((m) => {
+                    const activeShowCount = showCountByMovie[String(m._id)] || 0;
+                    return (
+                      <div
+                        key={m._id}
+                        className="relative flex gap-3.5 rounded-2xl border border-slate-800 bg-[#111827] p-3.5 transition hover:border-slate-700"
+                      >
+                        {/* Top-right Delete Trash Icon with Confirmation */}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMovie(m)}
+                          title="Delete Movie"
+                          className="absolute right-2.5 top-2.5 rounded-lg p-1.5 text-slate-500 transition hover:bg-red-500/15 hover:text-red-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+
+                        <img
+                          src={m.posterUrl || "https://via.placeholder.com/110x160?text=Poster"}
+                          alt={m.movieName}
+                          className="h-32 w-24 shrink-0 rounded-xl border border-slate-800 object-cover"
+                        />
+
+                        <div className="flex min-w-0 flex-1 flex-col justify-between pr-6">
+                          <div>
+                            <h3 className="truncate text-sm font-bold text-white">{m.movieName}</h3>
+                            <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                              {m.language} • {m.runtime}m • {m.certification || "U/A"}
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                              <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-bold text-amber-300">
+                                ⭐ {m.rating}
+                              </span>
+                              <span
+                                className={`rounded-md px-1.5 py-0.5 font-semibold ${
+                                  activeShowCount > 0
+                                    ? "bg-emerald-500/15 text-emerald-300"
+                                    : "bg-slate-800 text-slate-400"
+                                }`}
+                              >
+                                {activeShowCount} show(s)
+                              </span>
+                              {m.trailerUrl && (
+                                <span className="inline-flex items-center gap-0.5 rounded-md bg-red-500/15 px-1.5 py-0.5 font-semibold text-red-400">
+                                  <Video className="h-2.5 w-2.5" /> Trailer
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Card Action Hierarchy: Primary + Schedule CTA + Subtle Edit */}
+                          <div className="mt-3 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openQuickScheduleModal(m._id)}
+                              className="flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-950 transition hover:bg-amber-400"
+                            >
+                              <Plus className="h-3 w-3" /> Schedule
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => startEditMovie(m)}
+                              className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:border-slate-500 hover:text-white"
+                            >
+                              <Pencil className="h-3 w-3" /> Edit
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -1203,7 +1436,16 @@ const AdminDashboard = () => {
                 onSubmit={handleAddShow}
                 className="h-fit space-y-3 rounded-3xl border border-slate-800 bg-[#111827] p-6"
               >
-                <h2 className="text-base font-bold text-white">Schedule Showtime</h2>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold text-white">Schedule Showtime</h2>
+                  <button
+                    type="button"
+                    onClick={() => openQuickScheduleModal()}
+                    className="text-[11px] font-bold text-amber-400 hover:text-amber-300"
+                  >
+                    Batch Scheduler →
+                  </button>
+                </div>
                 <select
                   required
                   value={showForm.movie}
@@ -1509,6 +1751,570 @@ const AdminDashboard = () => {
             </div>
           )}
         </>
+      )}
+
+      {/* Slide-Over Drawer: Add / Edit Movie */}
+      {isMovieDrawerOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm">
+          <div className="flex h-full w-full max-w-xl flex-col border-l border-slate-800 bg-[#0f172a] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+              <div>
+                <h2 className="text-base font-black text-white">
+                  {editingMovieId ? "Edit Movie & Media" : "Add New Movie"}
+                </h2>
+                <p className="text-[11px] text-slate-400">
+                  Configure global movie metadata, tags, and live media previews.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMovieDrawerOpen(false);
+                  setEditingMovieId(null);
+                  setMovieForm(EMPTY_MOVIE);
+                }}
+                className="rounded-xl border border-slate-700 p-2 text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSaveMovie}
+              className="flex-1 space-y-4 overflow-y-auto px-6 py-5"
+            >
+              <div>
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                  Movie Title *
+                </label>
+                <input
+                  required
+                  value={movieForm.movieName}
+                  onChange={(e) => setMovieForm({ ...movieForm, movieName: e.target.value })}
+                  placeholder="e.g., Kalki 2898 AD"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-red-500"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                  Synopsis / Description
+                </label>
+                <textarea
+                  rows={2}
+                  value={movieForm.description}
+                  onChange={(e) => setMovieForm({ ...movieForm, description: e.target.value })}
+                  placeholder="Short storyline summary shown on movie detail pages..."
+                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs text-white outline-none focus:border-red-500"
+                />
+              </div>
+
+              {/* Multi-select Genre Chips */}
+              <div>
+                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                  Genres (Select Tags)
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {Array.from(new Set([...GENRE_OPTIONS, ...movieForm.genres])).map((genre) => {
+                    const selected = movieForm.genres.includes(genre);
+                    return (
+                      <button
+                        key={genre}
+                        type="button"
+                        onClick={() => toggleArrayTag("genres", genre)}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                          selected
+                            ? "bg-red-600 text-white"
+                            : "border border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
+                        }`}
+                      >
+                        {genre}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    value={customGenre}
+                    onChange={(e) => setCustomGenre(e.target.value)}
+                    placeholder="Add custom genre..."
+                    className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const val = customGenre.trim();
+                      if (val && !movieForm.genres.includes(val)) {
+                        toggleArrayTag("genres", val);
+                      }
+                      setCustomGenre("");
+                    }}
+                    className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-slate-200 hover:bg-slate-700"
+                  >
+                    + Add
+                  </button>
+                </div>
+              </div>
+
+              {/* Multi-select Language Chips */}
+              <div>
+                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                  Languages (Select Audio Formats)
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {Array.from(new Set([...LANGUAGE_OPTIONS, ...movieForm.languages])).map((lang) => {
+                    const selected = movieForm.languages.includes(lang);
+                    return (
+                      <button
+                        key={lang}
+                        type="button"
+                        onClick={() => toggleArrayTag("languages", lang)}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                          selected
+                            ? "bg-amber-500 text-slate-950"
+                            : "border border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
+                        }`}
+                      >
+                        {lang}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    value={customLanguage}
+                    onChange={(e) => setCustomLanguage(e.target.value)}
+                    placeholder="Add custom language..."
+                    className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const val = customLanguage.trim();
+                      if (val && !movieForm.languages.includes(val)) {
+                        toggleArrayTag("languages", val);
+                      }
+                      setCustomLanguage("");
+                    }}
+                    className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-slate-200 hover:bg-slate-700"
+                  >
+                    + Add
+                  </button>
+                </div>
+              </div>
+
+              {/* Explicit Labeled Metadata Row */}
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                    Duration (mins)
+                  </label>
+                  <input
+                    type="number"
+                    min="30"
+                    max="360"
+                    value={movieForm.runtime}
+                    onChange={(e) => setMovieForm({ ...movieForm, runtime: Number(e.target.value) })}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                    Certification
+                  </label>
+                  <select
+                    value={movieForm.certification}
+                    onChange={(e) => setMovieForm({ ...movieForm, certification: e.target.value })}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
+                  >
+                    {CERTIFICATION_OPTIONS.map((cert) => (
+                      <option key={cert} value={cert}>
+                        {cert}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                    IMDb / Initial Rating
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="1"
+                    max="10"
+                    value={movieForm.rating}
+                    onChange={(e) => setMovieForm({ ...movieForm, rating: Number(e.target.value) })}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              {/* Poster Image URL / File Upload + Live 2:3 Thumbnail Preview */}
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3.5">
+                <label className="mb-1.5 block text-[11px] font-bold text-slate-300">
+                  Poster Image (URL or File Upload)
+                </label>
+                <div className="flex items-start gap-3">
+                  <div className="h-24 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-700 bg-slate-950">
+                    {movieForm.posterUrl ? (
+                      <img
+                        src={movieForm.posterUrl}
+                        alt="Poster preview"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-[10px] text-slate-500">
+                        2:3
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex-1 space-y-2">
+                    <input
+                      value={movieForm.posterUrl}
+                      onChange={(e) => setMovieForm({ ...movieForm, posterUrl: e.target.value })}
+                      placeholder="https://... poster image URL"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    />
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">
+                      <Upload className="h-3.5 w-3.5 text-amber-400" />
+                      Upload Poster File
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleImageFileUpload(e, "posterUrl")}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              {/* Banner Image URL / File Upload + Live 16:9 Thumbnail Preview */}
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3.5">
+                <label className="mb-1.5 block text-[11px] font-bold text-slate-300">
+                  Wide Banner Image (URL or File Upload)
+                </label>
+                <div className="flex items-start gap-3">
+                  <div className="h-16 w-28 shrink-0 overflow-hidden rounded-xl border border-slate-700 bg-slate-950">
+                    {movieForm.bannerUrl ? (
+                      <img
+                        src={movieForm.bannerUrl}
+                        alt="Banner preview"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-[10px] text-slate-500">
+                        16:9
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex-1 space-y-2">
+                    <input
+                      value={movieForm.bannerUrl}
+                      onChange={(e) => setMovieForm({ ...movieForm, bannerUrl: e.target.value })}
+                      placeholder="https://... widescreen banner URL"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    />
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">
+                      <Upload className="h-3.5 w-3.5 text-amber-400" />
+                      Upload Banner File
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleImageFileUpload(e, "bannerUrl")}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                  YouTube Trailer URL
+                </label>
+                <input
+                  value={movieForm.trailerUrl}
+                  onChange={(e) => setMovieForm({ ...movieForm, trailerUrl: e.target.value })}
+                  placeholder="https://youtube.com/watch?v=..."
+                  className="w-full rounded-xl border border-red-500/40 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                  Cast & Crew (comma separated)
+                </label>
+                <input
+                  value={movieForm.cast}
+                  onChange={(e) => setMovieForm({ ...movieForm, cast: e.target.value })}
+                  placeholder="Actor 1, Actor 2, Director"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              {!editingMovieId && (
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-semibold text-amber-200">
+                  <input
+                    type="checkbox"
+                    checked={scheduleAfterPublish}
+                    onChange={(e) => setScheduleAfterPublish(e.target.checked)}
+                    className="h-4 w-4 accent-amber-500"
+                  />
+                  Schedule showtimes immediately after publishing
+                </label>
+              )}
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMovieDrawerOpen(false);
+                    setEditingMovieId(null);
+                    setMovieForm(EMPTY_MOVIE);
+                  }}
+                  className="flex-1 rounded-xl border border-slate-700 py-2.5 text-xs font-bold text-slate-300 hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingMovie}
+                  className="flex-1 rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {savingMovie
+                    ? "Saving..."
+                    : editingMovieId
+                    ? "Save Movie Changes"
+                    : "Publish Movie"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Quick-Schedule Showtime Modal (Date Range + Multi-Time Chips) */}
+      {quickScheduleModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-700 bg-[#0f172a] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/80 px-6 py-4">
+              <div className="flex items-center gap-2">
+                <CalendarClock className="h-5 w-5 text-amber-400" />
+                <div>
+                  <h2 className="text-base font-black text-white">Quick-Schedule Showtimes</h2>
+                  <p className="text-[11px] text-slate-400">
+                    Assign theatre, date range, and multiple daily show timings at once.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickScheduleModalOpen(false)}
+                className="rounded-xl border border-slate-700 p-1.5 text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleBatchScheduleShows} className="space-y-4 p-6">
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                  Select Movie *
+                </label>
+                <select
+                  required
+                  value={quickScheduleForm.movie}
+                  onChange={(e) =>
+                    setQuickScheduleForm({ ...quickScheduleForm, movie: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs font-semibold text-white"
+                >
+                  <option value="">-- Select Movie --</option>
+                  {movies.map((m) => (
+                    <option key={m._id} value={m._id}>
+                      {m.movieName} ({m.language})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                    Select Theatre *
+                  </label>
+                  <select
+                    required
+                    value={quickScheduleForm.theatre}
+                    onChange={(e) =>
+                      setQuickScheduleForm({ ...quickScheduleForm, theatre: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs font-semibold text-white"
+                  >
+                    <option value="">-- Select Theatre --</option>
+                    {theatres.map((t) => (
+                      <option key={t._id} value={t._id}>
+                        {t.theatreName} ({t.city || t.location})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                    Screen / Auditorium *
+                  </label>
+                  <input
+                    required
+                    value={quickScheduleForm.screenName}
+                    onChange={(e) =>
+                      setQuickScheduleForm({ ...quickScheduleForm, screenName: e.target.value })
+                    }
+                    placeholder="e.g., Audi 2 • Dolby Atmos"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              {/* Theatre Pricing Tier Reference */}
+              {selectedQuickTheatre && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3.5 py-2 text-[11px] text-slate-300">
+                  <span className="font-bold text-slate-400">Theatre Seat Tiers:</span>
+                  <span>
+                    Balcony:{" "}
+                    <strong className="text-emerald-400">
+                      ₹{selectedQuickTheatre.balconySeatPrice}
+                    </strong>{" "}
+                    • Middle:{" "}
+                    <strong className="text-emerald-400">
+                      ₹{selectedQuickTheatre.middleSeatPrice}
+                    </strong>{" "}
+                    • Lower:{" "}
+                    <strong className="text-emerald-400">
+                      ₹{selectedQuickTheatre.lowerSeatPrice}
+                    </strong>
+                  </span>
+                </div>
+              )}
+
+              {/* Date Range */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                    Start Date *
+                  </label>
+                  <input
+                    required
+                    type="date"
+                    value={quickScheduleForm.startDate}
+                    onChange={(e) =>
+                      setQuickScheduleForm((prev) => ({
+                        ...prev,
+                        startDate: e.target.value,
+                        endDate: prev.endDate < e.target.value ? e.target.value : prev.endDate,
+                      }))
+                    }
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                    End Date *
+                  </label>
+                  <input
+                    required
+                    type="date"
+                    min={quickScheduleForm.startDate}
+                    value={quickScheduleForm.endDate}
+                    onChange={(e) =>
+                      setQuickScheduleForm({ ...quickScheduleForm, endDate: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              {/* Multi-Time Picker Chips */}
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
+                  <Clock className="h-3.5 w-3.5 text-amber-400" /> Show Timings (Select One or More)
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {Array.from(
+                    new Set([
+                      ...PRESET_SHOW_TIMES.map((p) => p.value),
+                      ...quickScheduleForm.timings,
+                    ])
+                  )
+                    .sort()
+                    .map((timeVal) => {
+                      const active = quickScheduleForm.timings.includes(timeVal);
+                      return (
+                        <button
+                          key={timeVal}
+                          type="button"
+                          onClick={() => toggleQuickTiming(timeVal)}
+                          className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                            active
+                              ? "bg-amber-500 text-slate-950"
+                              : "border border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
+                          }`}
+                        >
+                          {formatTime12h(timeVal)}
+                        </button>
+                      );
+                    })}
+                </div>
+
+                <div className="mt-2.5 flex items-center gap-2">
+                  <input
+                    type="time"
+                    value={customQuickTime}
+                    onChange={(e) => setCustomQuickTime(e.target.value)}
+                    className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (customQuickTime && !quickScheduleForm.timings.includes(customQuickTime)) {
+                        toggleQuickTiming(customQuickTime);
+                      }
+                    }}
+                    className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-slate-200 hover:bg-slate-700"
+                  >
+                    + Add Custom Time
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-slate-800 pt-4">
+                <p className="text-[11px] text-slate-400">
+                  Will create{" "}
+                  <strong className="text-white">{totalBatchShows} showtime(s)</strong> ({batchDaysCount}{" "}
+                  day × {quickScheduleForm.timings.length} slot)
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setQuickScheduleModalOpen(false)}
+                    className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-bold text-slate-300 hover:bg-slate-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={schedulingBatch || totalBatchShows === 0}
+                    className="rounded-xl bg-red-600 px-5 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                  >
+                    {schedulingBatch ? "Scheduling..." : "Publish Showtimes"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );
