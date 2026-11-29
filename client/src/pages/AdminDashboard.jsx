@@ -30,6 +30,7 @@ import {
   Sparkles,
   Ticket,
   Trash2,
+  Tv,
   Upload,
   UserCheck,
   UserMinus,
@@ -117,6 +118,18 @@ const formatTime12h = (time24) => {
   const ampm = h >= 12 ? "PM" : "AM";
   h = h % 12 || 12;
   return `${String(h).padStart(2, "0")}:${mStr} ${ampm}`;
+};
+
+const formatDateLabel = (dateStr) => {
+  if (!dateStr) return "Unscheduled Date";
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 };
 
 const formatEndTime12h = (endTimeStr) => {
@@ -319,7 +332,12 @@ const AdminDashboard = () => {
 
       const movieList = Array.isArray(m.data) ? m.data : m.data?.movies || [];
       const theatreList = Array.isArray(t.data) ? t.data : t.data?.theatres || [];
-      const showList = Array.isArray(s.data) ? s.data : s.data?.shows || [];
+      const validMovieIds = new Set(movieList.map((mv) => String(mv._id)));
+      const rawShows = Array.isArray(s.data) ? s.data : s.data?.shows || [];
+      const showList = rawShows.filter((sh) => {
+        const mvId = String(sh?.movie?._id || sh?.movie || "");
+        return Boolean(sh?.movie?.movieName) && validMovieIds.has(mvId);
+      });
       const bookingList = Array.isArray(bData) ? bData : bData?.bookings || [];
       const bannerList = Array.isArray(ban.data) ? ban.data : ban.data?.banners || [];
 
@@ -480,6 +498,7 @@ const AdminDashboard = () => {
     setSavingMovie(true);
     const payload = {
       ...movieForm,
+      releaseDate: movieForm.releaseDate || new Date().toISOString().split("T")[0],
       genres: movieForm.genres.join(", "),
       language: movieForm.languages.join(" / "),
     };
@@ -548,12 +567,19 @@ const AdminDashboard = () => {
 
   const handleDeleteMovie = async (movie) => {
     const confirmed = window.confirm(
-      `Delete "${movie.movieName}" from the catalog? Existing bookings remain in history, but new shows cannot be booked.`
+      `Delete "${movie.movieName}" from the catalog? Its showtimes will also be removed.`
     );
     if (!confirmed) return;
     try {
       await api.delete(`/movies/${movie._id}`);
-      notify(`Deleted "${movie.movieName}".`);
+      const deletedId = String(movie._id);
+      setMovies((prev) => prev.filter((item) => String(item._id) !== deletedId));
+      setShows((prev) =>
+        prev.filter((s) => String(s.movie?._id || s.movie || "") !== deletedId)
+      );
+      sessionStorage.removeItem("imovies_movies_cache");
+      sessionStorage.removeItem("imovies_shows_cache");
+      notify(`Deleted "${movie.movieName}" and its showtimes.`);
       loadAll();
     } catch (err) {
       notify(err.response?.data?.message || "Failed to delete movie.");
@@ -921,6 +947,20 @@ const AdminDashboard = () => {
     }
   };
 
+  const activeMoviesById = useMemo(
+    () => new Set(movies.map((m) => String(m._id))),
+    [movies]
+  );
+
+  const activeShows = useMemo(
+    () =>
+      shows.filter((s) => {
+        const mvId = String(s?.movie?._id || s?.movie || "");
+        return Boolean(s?.movie?.movieName) && activeMoviesById.has(mvId);
+      }),
+    [shows, activeMoviesById]
+  );
+
   const filteredMovies = useMemo(() => {
     const q = movieSearch.trim().toLowerCase();
     if (!q) return movies;
@@ -936,12 +976,12 @@ const AdminDashboard = () => {
 
   const showCountByMovie = useMemo(() => {
     const counts = {};
-    for (const s of shows) {
+    for (const s of activeShows) {
       const id = String(s.movie?._id || s.movie || "");
       if (id) counts[id] = (counts[id] || 0) + 1;
     }
     return counts;
-  }, [shows]);
+  }, [activeShows]);
 
   const availableFilterCities = useMemo(() => {
     const set = new Set(["Hyderabad", "Bengaluru", "Durgapur"]);
@@ -980,7 +1020,7 @@ const AdminDashboard = () => {
         (Number(t.middleSeatCount) || 30) +
         (Number(t.lowerSeatCount) || 20);
 
-      const tShows = shows.filter(
+      const tShows = activeShows.filter(
         (s) => String(s.theatre?._id || s.theatre || "") === id
       );
       const todayShows = tShows.filter((s) => s.showdate === todayStr);
@@ -1010,7 +1050,7 @@ const AdminDashboard = () => {
       };
     }
     return map;
-  }, [theatres, shows, bookings]);
+  }, [theatres, activeShows, bookings]);
 
   const selectedQuickTheatres = useMemo(
     () =>
@@ -1040,7 +1080,7 @@ const AdminDashboard = () => {
     const breakStart = startMins + Math.round(runtime * 0.45);
     const breakEnd = breakStart + breakMins;
     const endMins = startMins + runtime + breakMins;
-    const hasConflict = shows.some(
+    const hasConflict = activeShows.some(
       (s) =>
         String(s.theatre?._id || s.theatre || "") === String(showForm.theatre) &&
         s.showdate === showForm.showdate &&
@@ -1052,17 +1092,17 @@ const AdminDashboard = () => {
       endLabel: formatMinutesTo12h(endMins),
       hasConflict,
     };
-  }, [showForm, selectedShowMovie, shows]);
+  }, [showForm, selectedShowMovie, activeShows]);
 
   const showDateOptions = useMemo(() => {
     const set = new Set();
-    shows.forEach((s) => s?.showdate && set.add(s.showdate));
-    return Array.from(set);
-  }, [shows]);
+    activeShows.forEach((s) => s?.showdate && set.add(s.showdate));
+    return Array.from(set).sort();
+  }, [activeShows]);
 
   const filteredShows = useMemo(() => {
     const q = showSearch.trim().toLowerCase();
-    return shows.filter((s) => {
+    return activeShows.filter((s) => {
       if (showsOnlyDelayed && !(Number(s.delayMinutes) > 0)) return false;
       const tId = String(s.theatre?._id || s.theatre || "");
       if (showTheatreFilter !== "ALL" && tId !== showTheatreFilter) return false;
@@ -1080,9 +1120,29 @@ const AdminDashboard = () => {
         String(s.screenName || "").toLowerCase().includes(q)
       );
     });
-  }, [shows, showsOnlyDelayed, showTheatreFilter, showScreenFilter, showDateFilter, showSearch]);
+  }, [activeShows, showsOnlyDelayed, showTheatreFilter, showScreenFilter, showDateFilter, showSearch]);
 
-  const filteredBookings = useMemo(() => {
+  const showsGroupedByDate = useMemo(() => {
+    const map = new Map();
+    for (const s of filteredShows) {
+      const dateKey = s.showdate || "No Date";
+      if (!map.has(dateKey)) map.set(dateKey, []);
+      map.get(dateKey).push(s);
+    }
+
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([dateKey, items]) => ({
+        dateKey,
+        label: formatDateLabel(dateKey),
+        items: [...items].sort((a, b) =>
+          (a.effectiveStartTime || a.showtime || "").localeCompare(
+            b.effectiveStartTime || b.showtime || ""
+          )
+        ),
+      }));
+  }, [filteredShows]);
+const filteredBookings = useMemo(() => {
     const q = bookingSearch.trim().toLowerCase();
     return bookings.filter((b) => {
       if (bookingStatusFilter !== "ALL" && b.status !== bookingStatusFilter) return false;
@@ -1171,7 +1231,7 @@ const AdminDashboard = () => {
   const upgraded90Count = cancelledBookings.filter(
     (b) => b.refundUpgradedTo90 || b.refundRate === 90
   ).length;
-  const delayedShowsCount = shows.filter((s) => Number(s.delayMinutes) > 0).length;
+  const delayedShowsCount = activeShows.filter((s) => Number(s.delayMinutes) > 0).length;
 
   const totalRevenue = confirmedBookings.reduce((sum, b) => sum + (b.totalPrice || 0), 0);
 
@@ -1197,7 +1257,8 @@ const AdminDashboard = () => {
     { id: "banners", label: "Hero Banners", icon: ImageIcon },
     { id: "bookings", label: "All Bookings", icon: Ticket },
   ];
-return (
+
+  return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       {/* Compact Breadcrumb & Title Header */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
@@ -1259,7 +1320,7 @@ return (
             {confirmedBookings.length}
           </p>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            Across {shows.length} scheduled show(s)
+            Across {activeShows.length} scheduled show(s)
           </p>
         </button>
 
@@ -2222,7 +2283,7 @@ return (
                       }`}
                     >
                       <List className="h-3.5 w-3.5" />
-                      <span>List View</span>
+                      <span>By Date & Time</span>
                     </button>
                     <button
                       type="button"
@@ -2241,153 +2302,166 @@ return (
               </section>
 
               {showViewMode === "list" ? (
-                <div className="space-y-3">
-                  {filteredShows.length === 0 ? (
+                <div className="space-y-5">
+                  {showsGroupedByDate.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-slate-800 bg-[#111827]/60 p-10 text-center text-xs text-slate-400">
                       No scheduled showtimes match the active filters.
                     </div>
                   ) : (
-                    filteredShows.map((s) => {
-                      const isDelayed = Number(s.delayMinutes) > 0;
-                      const isExpanded = expandedDelayId === s._id;
-                      const draft = delayDrafts[s._id] || {
-                        minutes: s.delayMinutes || 20,
-                        reason: s.delayReason || "Projector check",
-                      };
+                    showsGroupedByDate.map((group) => (
+                      <div
+                        key={group.dateKey}
+                        className="rounded-2xl border border-slate-800 bg-[#111827] p-4"
+                      >
+                        <div className="mb-3.5 flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <div className="flex items-center gap-2">
+                            <span className="rounded-lg bg-rose-600/15 px-2.5 py-1 text-xs font-black text-rose-400">
+                              {group.dateKey}
+                            </span>
+                            <h3 className="text-sm font-bold text-white">{group.label}</h3>
+                          </div>
+                          <span className="text-xs font-semibold text-slate-400">
+                            {group.items.length} show{group.items.length === 1 ? "" : "s"}
+                          </span>
+                        </div>
 
-                      return (
-                        <article
-                          key={s._id}
-                          className={`rounded-2xl border bg-[#111827] transition ${
-                            isExpanded
-                              ? "border-amber-500/40"
-                              : "border-slate-800 hover:border-slate-700"
-                          }`}
-                        >
-                          <div className="flex flex-col justify-between gap-3 px-4 py-3.5 md:flex-row md:items-center">
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="text-sm font-bold text-white">
-                                  {s.movie?.movieName || "Movie"}
-                                </h3>
-                                {isDelayed ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                                    Delayed +{s.delayMinutes}m
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-300">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
-                                    Scheduled
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs text-slate-400">
-                                {s.theatre?.theatreName || "Theatre"} • {s.screenName} •{" "}
-                                {s.showdate}
-                              </p>
-                            </div>
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                          {group.items.map((s) => {
+                            const startTime = s.effectiveStartTime || s.showtime;
+                            const isDelayed = Number(s.delayMinutes) > 0;
+                            const isExpanded = expandedDelayId === s._id;
+                            const draft = delayDrafts[s._id] || {
+                              minutes: s.delayMinutes || 20,
+                              reason: s.delayReason || "Projector check",
+                            };
 
-                            <div className="md:text-right">
-                              <p className="text-sm font-bold text-white">
-                                {formatTime12h(s.effectiveStartTime || s.showtime)} –{" "}
-                                {formatEndTime12h(s.estimatedEndTime)}
-                              </p>
-                              <p className="mt-0.5 text-xs text-slate-400">
-                                Break: {s.breakStartTime}–{s.breakEndTime} (
-                                {s.breakDurationMinutes ?? 20}m)
-                              </p>
-                            </div>
-
-                            <div className="flex shrink-0 items-center justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => toggleShowDelayDrawer(s)}
-                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                            return (
+                              <article
+                                key={s._id}
+                                className={`flex flex-col justify-between rounded-xl border bg-slate-900/80 p-3.5 transition ${
                                   isExpanded
-                                    ? "border-amber-400/50 bg-amber-500/15 text-amber-300"
-                                    : "border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/50 hover:text-amber-300"
+                                    ? "border-amber-500/40"
+                                    : "border-slate-800 hover:border-slate-700"
                                 }`}
                               >
-                                <Clock className="h-3.5 w-3.5 text-amber-400" />
-                                <span>Delay Show</span>
-                              </button>
+                                <div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-black text-amber-300">
+                                      <Clock className="h-3.5 w-3.5" />
+                                      {formatTime12h(startTime)} –{" "}
+                                      {formatEndTime12h(s.estimatedEndTime)}
+                                    </span>
 
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  try {
-                                    await api.delete(`/shows/${s._id}`);
-                                    notify("Showtime removed.");
-                                    loadAll();
-                                  } catch (err) {
-                                    notify(
-                                      err.response?.data?.message || "Failed to delete showtime."
-                                    );
-                                  }
-                                }}
-                                aria-label="Delete showtime"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-400 transition hover:bg-rose-500/20"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          </div>
-
-                          {isExpanded && (
-                            <div className="rounded-b-2xl border-t border-slate-800 bg-slate-900/80 px-4 py-3">
-                              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                                <div className="flex flex-wrap items-center gap-2.5">
-                                  <AlertTriangle className="h-4 w-4 text-amber-400" />
-                                  <div className="flex items-center rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1">
-                                    <input
-                                      type="number"
-                                      min="5"
-                                      max="180"
-                                      step="5"
-                                      value={draft.minutes}
-                                      onChange={(e) =>
-                                        setDelayDrafts((prev) => ({
-                                          ...prev,
-                                          [s._id]: { ...draft, minutes: e.target.value },
-                                        }))
-                                      }
-                                      className="w-12 bg-transparent text-xs font-bold text-white outline-none"
-                                    />
-                                    <span className="text-xs text-slate-400">mins</span>
+                                    {isDelayed ? (
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                                        <AlertTriangle className="h-3 w-3" /> +{s.delayMinutes}m
+                                      </span>
+                                    ) : (
+                                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                                        On Time
+                                      </span>
+                                    )}
                                   </div>
 
-                                  <div className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1">
-                                    <span className="text-xs text-slate-400">Reason:</span>
-                                    <input
-                                      list="admin-delay-reasons"
-                                      value={draft.reason}
-                                      onChange={(e) =>
-                                        setDelayDrafts((prev) => ({
-                                          ...prev,
-                                          [s._id]: { ...draft, reason: e.target.value },
-                                        }))
-                                      }
-                                      placeholder="Projector check"
-                                      className="w-40 bg-transparent text-xs text-white placeholder-slate-500 outline-none sm:w-52"
-                                    />
+                                  <h4 className="mt-2.5 truncate text-sm font-bold text-white">
+                                    {s.movie?.movieName || "Movie"}
+                                  </h4>
+
+                                  <div className="mt-1 space-y-1 text-[11px] text-slate-400">
+                                    <p className="flex items-center gap-1 truncate">
+                                      <MapPin className="h-3 w-3 text-slate-500" />
+                                      {s.theatre?.theatreName || "Theatre"}
+                                    </p>
+                                    <p className="flex items-center gap-1 truncate">
+                                      <Tv className="h-3 w-3 text-slate-500" />
+                                      {s.screenName || "Main Screen"} • Break {s.breakStartTime}–
+                                      {s.breakEndTime} ({s.breakDurationMinutes ?? 20}m)
+                                    </p>
                                   </div>
                                 </div>
 
-                                <button
-                                  type="button"
-                                  onClick={() => handleApplyDelay(s._id)}
-                                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
-                                >
-                                  <Sparkles className="h-3.5 w-3.5" />
-                                  <span>Apply Delay & Auto-Adjust</span>
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </article>
-                      );
-                    })
+                                <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-800/80 pt-2.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleShowDelayDrawer(s)}
+                                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                      isExpanded
+                                        ? "border-amber-400/50 bg-amber-500/15 text-amber-300"
+                                        : "border-slate-700 bg-slate-950 text-slate-200 hover:border-amber-400/50 hover:text-amber-300"
+                                    }`}
+                                  >
+                                    <Clock className="h-3 w-3 text-amber-400" />
+                                    <span>Delay</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        await api.delete(`/shows/${s._id}`);
+                                        notify("Showtime removed.");
+                                        sessionStorage.removeItem("imovies_shows_cache");
+                                        loadAll();
+                                      } catch (err) {
+                                        notify(
+                                          err.response?.data?.message || "Failed to delete showtime."
+                                        );
+                                      }
+                                    }}
+                                    aria-label="Delete showtime"
+                                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-400 transition hover:bg-rose-500/20"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+
+                                {isExpanded && (
+                                  <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-950/90 p-2.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <input
+                                        type="number"
+                                        min="5"
+                                        max="180"
+                                        step="5"
+                                        value={draft.minutes}
+                                        onChange={(e) =>
+                                          setDelayDrafts((prev) => ({
+                                            ...prev,
+                                            [s._id]: { ...draft, minutes: e.target.value },
+                                          }))
+                                        }
+                                        className="w-16 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-bold text-white"
+                                      />
+                                      <span className="text-[11px] text-slate-400">mins</span>
+                                      <input
+                                        list="admin-delay-reasons"
+                                        value={draft.reason}
+                                        onChange={(e) =>
+                                          setDelayDrafts((prev) => ({
+                                            ...prev,
+                                            [s._id]: { ...draft, reason: e.target.value },
+                                          }))
+                                        }
+                                        placeholder="Reason"
+                                        className="min-w-[120px] flex-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"
+                                      />
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleApplyDelay(s._id)}
+                                      className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                                    >
+                                      <Sparkles className="h-3.5 w-3.5" />
+                                      <span>Apply Delay & Auto-Adjust</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </article>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))
                   )}
                 </div>
               ) : (
@@ -2463,7 +2537,7 @@ return (
             </div>
           )}
 
-{/* HERO BANNERS SECTION WITH VIDEO & IMAGE SUPPORT */}
+          {/* HERO BANNERS SECTION WITH VIDEO & IMAGE SUPPORT */}
           {tab === "banners" && (
             <div className="space-y-6">
               <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-4 sm:flex-row sm:items-center">
@@ -2493,7 +2567,7 @@ return (
                       setGlobalSlideIntervalSec(val);
                       setBannerForm((prev) => ({ ...prev, slideIntervalSec: val }));
                     }}
-                    className="w-16 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-bold text-white outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
+                    className="w-20 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-bold text-white outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
                   />
                 </div>
               </div>
@@ -3310,7 +3384,7 @@ return (
         </div>
       )}
 
-      {/* Slide-Over Drawer: Add / Edit Movie */}
+     {/* Slide-Over Drawer: Add / Edit Movie */}
       {isMovieDrawerOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm">
           <div className="flex h-full w-full max-w-xl flex-col border-l border-slate-800 bg-[#0f172a] shadow-2xl">
@@ -3490,7 +3564,7 @@ return (
                 </div>
                 <div>
                   <label className="mb-1 block text-[11px] font-bold text-slate-300">
-                    IMDb / Initial Rating
+                    IMDb Rating
                   </label>
                   <input
                     type="number"
@@ -3507,8 +3581,8 @@ return (
                     Release Date *
                   </label>
                   <input
-                    required
                     type="date"
+                    required
                     value={movieForm.releaseDate}
                     onChange={(e) => setMovieForm({ ...movieForm, releaseDate: e.target.value })}
                     className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white [color-scheme:dark]"
@@ -3659,7 +3733,7 @@ return (
         </div>
       )}
 
-    {/* Quick-Schedule Showtime Modal (Multi-Theatre + Date Range + Multi-Time Chips) */}
+      {/* Quick-Schedule Showtime Modal (Multi-Theatre + Date Range + Multi-Time Chips) */}
       {quickScheduleModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-700 bg-[#0f172a] shadow-2xl">
