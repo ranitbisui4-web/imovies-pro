@@ -16,7 +16,17 @@ router.get("/", async (req, res) => {
 
 router.post("/", protect, adminOnly, async (req, res) => {
   try {
-    const banner = await Banner.create(req.body);
+    const interval = Math.max(
+      2,
+      Math.min(1800, Number(req.body.slideIntervalSec) || 5)
+    );
+
+    const banner = await Banner.create({
+      ...req.body,
+      movie: req.body.movie ? req.body.movie : null,
+      slideIntervalSec: interval,
+    });
+
     const populated = await Banner.findById(banner._id).populate("movie");
     res.status(201).json(populated);
   } catch (err) {
