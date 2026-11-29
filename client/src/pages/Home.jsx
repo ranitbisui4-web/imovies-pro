@@ -1,16 +1,13 @@
+import HeroBannerCarousel from "../components/HeroBannerCarousel";
 import React, { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Coffee,
   MapPin,
-  Play,
   Radio,
   Search,
-  Sparkles,
 } from "lucide-react";
 import api from "../services/api";
 import MovieCard from "../components/MovieCard";
@@ -37,8 +34,7 @@ const Home = () => {
   const [selectedCity, setSelectedCity] = useState(() => localStorage.getItem("imovies_city") || "All");
   const [activeTab, setActiveTab] = useState("Now Showing");
   const [loading, setLoading] = useState(() => readCache("imovies_movies_cache", []).length === 0);
-  const [slideIdx, setSlideIdx] = useState(0);
-  const { movieFilters, setMovieFilters, setIsOpen } = useAIControl();
+  const { movieFilters, setMovieFilters } = useAIControl();
 
   useEffect(() => {
     localStorage.setItem("imovies_city", selectedCity);
@@ -135,17 +131,6 @@ const Home = () => {
     }));
   }, [banners, movies]);
 
-  useEffect(() => {
-    if (slides.length <= 1) return;
-    const currentSlide = slides[slideIdx % slides.length];
-    const timer = setTimeout(() => {
-      setSlideIdx((prev) => (prev + 1) % slides.length);
-    }, currentSlide?.intervalMs || 5000);
-    return () => clearTimeout(timer);
-  }, [slides, slideIdx]);
-
-  const activeSlide = slides[slideIdx % Math.max(1, slides.length)];
-
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       {/* Hybrid City & Discovery Strip (BookMyShow + TicketNew UX in Red & Black) */}
@@ -184,85 +169,23 @@ const Home = () => {
         </div>
       </div>
 
-      {/* Admin-Controlled Clickable Hero Banner Slideshow */}
-      {activeSlide && (
-        <div
-          onClick={() => activeSlide.movieId && navigate(`/shows/${activeSlide.movieId}`)}
-          className="group relative mb-8 cursor-pointer overflow-hidden rounded-[2rem] border border-slate-800/90 bg-gradient-to-br from-slate-950 via-[#121624] to-red-950/30 shadow-2xl"
-        >
-          <img
-            src={activeSlide.imageUrl}
-            alt={activeSlide.title}
-            loading="eager"
-            className="h-[350px] w-full object-cover opacity-45 transition duration-700 group-hover:scale-105 sm:h-[390px]"
+      {/* Admin-Controlled Hero Banner Slideshow (Image, MP4 & YouTube + Scroll Sound) */}
+      {slides.length > 0 && (
+        <div className="mb-8">
+          <HeroBannerCarousel
+            banners={slides.map((s) => ({
+              _id: s.id,
+              title: s.title,
+              subtitle: s.subtitle,
+              imageUrl: s.imageUrl,
+              slideIntervalSec: Math.round((s.intervalMs || 5000) / 1000),
+              movie: s.movieId ? { _id: s.movieId, movieName: s.title } : null,
+            }))}
+            onSelectMovie={(movie) => {
+              const id = typeof movie === "string" ? movie : movie?._id;
+              if (id) navigate(`/shows/${id}`);
+            }}
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#070a12] via-[#070a12]/75 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#070a12] via-transparent to-transparent" />
-
-          <div className="absolute bottom-0 left-0 max-w-2xl p-6 sm:p-10">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-600/20 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-red-300">
-              <Sparkles className="h-3 w-3" /> Featured Spotlight • Click Banner to Book
-            </span>
-            <h1 className="mt-3 text-3xl font-black tracking-tight text-white sm:text-5xl">
-              {activeSlide.title}
-            </h1>
-            <p className="mt-2.5 line-clamp-2 text-sm text-slate-300 sm:text-base">
-              {activeSlide.subtitle}
-            </p>
-            <div className="mt-5 flex flex-wrap gap-3" onClick={(e) => e.stopPropagation()}>
-              <Link
-                to={`/shows/${activeSlide.movieId}`}
-                className="flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-red-600/30 transition hover:bg-red-700"
-              >
-                <Play className="h-4 w-4 fill-white" /> Book Tickets
-              </Link>
-              <button
-                onClick={() => setIsOpen(true)}
-                className="flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-950/50 px-5 py-2.5 text-sm font-bold text-red-200 hover:bg-red-900/50"
-              >
-                <Sparkles className="h-4 w-4" /> AI Seat Concierge
-              </button>
-            </div>
-          </div>
-
-          {slides.length > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSlideIdx((prev) => (prev - 1 + slides.length) % slides.length);
-                }}
-                className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full border border-white/15 bg-black/50 p-2 text-white backdrop-blur hover:bg-red-600"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSlideIdx((prev) => (prev + 1) % slides.length);
-                }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full border border-white/15 bg-black/50 p-2 text-white backdrop-blur hover:bg-red-600"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="absolute bottom-5 right-6 flex gap-1.5"
-              >
-                {slides.map((s, idx) => (
-                  <button
-                    key={s.id}
-                    onClick={() => setSlideIdx(idx)}
-                    className={`h-2 rounded-full transition-all ${
-                      idx === slideIdx % slides.length ? "w-6 bg-red-500" : "w-2 bg-white/40"
-                    }`}
-                  />
-                ))}
-              </div>
-            </>
-          )}
         </div>
       )}
 
