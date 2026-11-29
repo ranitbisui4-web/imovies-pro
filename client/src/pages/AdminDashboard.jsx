@@ -89,6 +89,7 @@ const EMPTY_MOVIE = {
   runtime: 150,
   certification: "U/A",
   rating: 8.5,
+  releaseDate: new Date().toISOString().split("T")[0],
   posterUrl: "",
   bannerUrl: "",
   trailerUrl: "",
@@ -534,6 +535,9 @@ const AdminDashboard = () => {
       runtime: m.runtime || 150,
       certification: m.certification || "U/A",
       rating: m.rating || 8.5,
+      releaseDate: m.releaseDate
+        ? new Date(m.releaseDate).toISOString().split("T")[0]
+        : new Date().toISOString().split("T")[0],
       posterUrl: m.posterUrl || "",
       bannerUrl: m.bannerUrl || "",
       trailerUrl: m.trailerUrl || "",
@@ -1193,8 +1197,7 @@ const AdminDashboard = () => {
     { id: "banners", label: "Hero Banners", icon: ImageIcon },
     { id: "bookings", label: "All Bookings", icon: Ticket },
   ];
-
-  return (
+return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       {/* Compact Breadcrumb & Title Header */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
@@ -2460,7 +2463,7 @@ const AdminDashboard = () => {
             </div>
           )}
 
-          {/* HERO BANNERS SECTION WITH VIDEO & IMAGE SUPPORT */}
+{/* HERO BANNERS SECTION WITH VIDEO & IMAGE SUPPORT */}
           {tab === "banners" && (
             <div className="space-y-6">
               <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-4 sm:flex-row sm:items-center">
@@ -3455,7 +3458,7 @@ const AdminDashboard = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div>
                   <label className="mb-1 block text-[11px] font-bold text-slate-300">
                     Duration (mins)
@@ -3497,6 +3500,18 @@ const AdminDashboard = () => {
                     value={movieForm.rating}
                     onChange={(e) => setMovieForm({ ...movieForm, rating: Number(e.target.value) })}
                     className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                    Release Date *
+                  </label>
+                  <input
+                    required
+                    type="date"
+                    value={movieForm.releaseDate}
+                    onChange={(e) => setMovieForm({ ...movieForm, releaseDate: e.target.value })}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs text-white [color-scheme:dark]"
                   />
                 </div>
               </div>
@@ -3644,7 +3659,7 @@ const AdminDashboard = () => {
         </div>
       )}
 
-      {/* Quick-Schedule Showtime Modal (Multi-Theatre + Date Range + Multi-Time Chips) */}
+    {/* Quick-Schedule Showtime Modal (Multi-Theatre + Date Range + Multi-Time Chips) */}
       {quickScheduleModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-700 bg-[#0f172a] shadow-2xl">
