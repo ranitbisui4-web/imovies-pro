@@ -2483,10 +2483,10 @@ const AdminDashboard = () => {
                     id="global-slide-interval"
                     type="number"
                     min="2"
-                    max="60"
+                    max="1800"
                     value={globalSlideIntervalSec}
                     onChange={(e) => {
-                      const val = Math.max(2, Math.min(60, Number(e.target.value) || 5));
+                      const val = Math.max(2, Math.min(1800, Number(e.target.value) || 5));
                       setGlobalSlideIntervalSec(val);
                       setBannerForm((prev) => ({ ...prev, slideIntervalSec: val }));
                     }}

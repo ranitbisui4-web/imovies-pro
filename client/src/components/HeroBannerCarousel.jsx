@@ -9,6 +9,14 @@ import {
   VolumeX,
 } from "lucide-react";
 
+const MAX_BANNER_DURATION_SEC = 1800; // 30 minutes max
+
+const normalizeDurationSec = (value, fallback = 5) => {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return fallback;
+  return Math.max(2, Math.min(MAX_BANNER_DURATION_SEC, num));
+};
+
 const getBannerMedia = (url, isMuted) => {
   if (!url) return { type: "none", src: "" };
   const trimmed = String(url).trim();
@@ -49,14 +57,14 @@ export default function HeroBannerCarousel({ banners = [], onSelectMovie }) {
     [currentBanner?.imageUrl, isMuted]
   );
 
-  // Auto-advance slideshow
+  // Auto-advance slideshow up to 30 minutes (1800s) per slide
   useEffect(() => {
     if (safeBanners.length <= 1) return;
-    const intervalMs = (Number(currentBanner?.slideIntervalSec) || 5) * 1000;
-    const timer = window.setInterval(() => {
+    const durationSec = normalizeDurationSec(currentBanner?.slideIntervalSec, 5);
+    const timer = window.setTimeout(() => {
       setActiveIndex((prev) => (prev + 1) % safeBanners.length);
-    }, intervalMs);
-    return () => window.clearInterval(timer);
+    }, durationSec * 1000);
+    return () => window.clearTimeout(timer);
   }, [safeBanners.length, currentBanner?.slideIntervalSec, activeIndex]);
 
   // Mute automatically when scrolled out of view; restore sound when scrolled back into view if user enabled it
@@ -143,7 +151,12 @@ export default function HeroBannerCarousel({ banners = [], onSelectMovie }) {
           src={media.src}
           autoPlay
           muted={isMuted}
-          loop
+          loop={safeBanners.length <= 1}
+          onEnded={() => {
+            if (safeBanners.length > 1) {
+              setActiveIndex((prev) => (prev + 1) % safeBanners.length);
+            }
+          }}
           playsInline
           className="h-full w-full object-cover"
         />
