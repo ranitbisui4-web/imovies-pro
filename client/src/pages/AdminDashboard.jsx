@@ -8,7 +8,6 @@ import {
   Calendar,
   CalendarClock,
   CheckCircle2,
-  ChevronDown,
   Clock,
   Copy,
   Crown,
@@ -145,6 +144,28 @@ const formatMinutesTo12h = (totalMinutes) => {
   const period = hours24 >= 12 ? "PM" : "AM";
   const hours12 = hours24 % 12 || 12;
   return `${String(hours12).padStart(2, "0")}:${String(mins).padStart(2, "0")} ${period}`;
+};
+
+const getBannerMediaType = (url) => {
+  if (!url) return { type: "none", src: "" };
+  const trimmed = String(url).trim();
+
+  if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(trimmed)) {
+    return { type: "video", src: trimmed };
+  }
+
+  const ytMatch = trimmed.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+  );
+  if (ytMatch && ytMatch[1]) {
+    const videoId = ytMatch[1];
+    return {
+      type: "youtube",
+      src: `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&loop=1&playlist=${videoId}&controls=0&showinfo=0&rel=0&modestbranding=1`,
+    };
+  }
+
+  return { type: "image", src: trimmed };
 };
 
 const getDateRangeList = (startStr, endStr) => {
@@ -1001,6 +1022,11 @@ const AdminDashboard = () => {
   const selectedBannerMovie = useMemo(
     () => movies.find((m) => String(m._id) === String(bannerForm.movie)),
     [movies, bannerForm.movie]
+  );
+
+  const previewMedia = useMemo(
+    () => getBannerMediaType(bannerForm.imageUrl),
+    [bannerForm.imageUrl]
   );
 
   const showPreviewCalc = useMemo(() => {
@@ -2434,13 +2460,14 @@ const AdminDashboard = () => {
             </div>
           )}
 
+          {/* HERO BANNERS SECTION WITH VIDEO & IMAGE SUPPORT */}
           {tab === "banners" && (
             <div className="space-y-6">
               <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-4 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="text-base font-bold text-white">Hero Slideshow Studio</h2>
                   <p className="text-xs text-slate-400">
-                    Create promotional banners with real-time 16:9 preview and control carousel timing.
+                    Create image, MP4/WebM video, or YouTube banners with real-time 16:9 preview.
                   </p>
                 </div>
 
@@ -2456,10 +2483,10 @@ const AdminDashboard = () => {
                     id="global-slide-interval"
                     type="number"
                     min="2"
-                    max="30"
+                    max="60"
                     value={globalSlideIntervalSec}
                     onChange={(e) => {
-                      const val = Math.max(2, Math.min(30, Number(e.target.value) || 5));
+                      const val = Math.max(2, Math.min(60, Number(e.target.value) || 5));
                       setGlobalSlideIntervalSec(val);
                       setBannerForm((prev) => ({ ...prev, slideIntervalSec: val }));
                     }}
@@ -2502,13 +2529,13 @@ const AdminDashboard = () => {
 
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-slate-300">
-                      Banner Image URL *
+                      Banner Image or Video URL (.mp4 / YouTube / .jpg) *
                     </label>
                     <input
                       required
                       value={bannerForm.imageUrl}
                       onChange={(e) => setBannerForm({ ...bannerForm, imageUrl: e.target.value })}
-                      placeholder="https://images.example.com/imax-banner.jpg"
+                      placeholder="https://... trailer.mp4, YouTube URL, or banner image"
                       className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2 text-xs text-white placeholder-slate-500 outline-none transition focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
                     />
                   </div>
@@ -2548,7 +2575,8 @@ const AdminDashboard = () => {
                     <div>
                       <h3 className="text-sm font-bold text-white">Live Banner Preview</h3>
                       <p className="text-[11px] text-slate-400">
-                        16:9 Home Hero Viewport • Auto-advance every {globalSlideIntervalSec}s
+                        16:9 Home Hero Viewport • Mode: {previewMedia.type.toUpperCase()} •{" "}
+                        {globalSlideIntervalSec}s interval
                       </p>
                     </div>
                     <span className="rounded-full border border-orange-500/30 bg-orange-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-orange-300">
@@ -2559,9 +2587,28 @@ const AdminDashboard = () => {
                   </div>
 
                   <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-slate-700/90 bg-slate-950">
-                    {bannerForm.imageUrl && !previewImgError ? (
+                    {previewMedia.type === "video" && !previewImgError ? (
+                      <video
+                        key={previewMedia.src}
+                        src={previewMedia.src}
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                        onError={() => setPreviewImgError(true)}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : previewMedia.type === "youtube" ? (
+                      <iframe
+                        key={previewMedia.src}
+                        src={previewMedia.src}
+                        title={bannerForm.title || "Hero video preview"}
+                        allow="autoplay; encrypted-media"
+                        className="pointer-events-none h-full w-full scale-[1.35] object-cover"
+                      />
+                    ) : previewMedia.type === "image" && !previewImgError ? (
                       <img
-                        src={bannerForm.imageUrl}
+                        src={previewMedia.src}
                         alt={bannerForm.title || "Hero banner preview"}
                         onError={() => setPreviewImgError(true)}
                         className="h-full w-full object-cover"
@@ -2571,13 +2618,13 @@ const AdminDashboard = () => {
                         <ImageIcon className="mb-2 h-9 w-9 text-slate-600" />
                         <p className="text-xs font-semibold text-slate-400">
                           {bannerForm.imageUrl
-                            ? "Could not load preview image — check the URL"
-                            : "Enter a widescreen 16:9 image URL to preview the hero slide"}
+                            ? "Could not load preview media — check the URL"
+                            : "Enter an .mp4 video URL, YouTube URL, or 16:9 image URL to preview"}
                         </p>
                       </div>
                     )}
 
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/55 to-transparent" />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/55 to-transparent" />
 
                     <div className="absolute inset-x-0 bottom-0 flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-end">
                       <div className="max-w-lg space-y-1.5">
@@ -2631,71 +2678,92 @@ const AdminDashboard = () => {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    {banners.map((b, idx) => (
-                      <div
-                        key={b._id}
-                        className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/80"
-                      >
-                        <div>
-                          <div className="relative aspect-video w-full overflow-hidden bg-slate-950">
-                            <img
-                              src={b.imageUrl}
-                              alt={b.title}
-                              className="h-full w-full object-cover"
-                            />
-                            <span className="absolute left-2.5 top-2.5 rounded-md bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-orange-300">
-                              Slide #{idx + 1}
-                            </span>
-                          </div>
-                          <div className="p-3.5">
-                            <h4 className="truncate text-sm font-bold text-white">{b.title}</h4>
-                            {b.subtitle && (
-                              <p className="mt-0.5 truncate text-xs text-amber-300/90">
-                                {b.subtitle}
+                    {banners.map((b, idx) => {
+                      const slideMedia = getBannerMediaType(b.imageUrl);
+                      return (
+                        <div
+                          key={b._id}
+                          className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/80"
+                        >
+                          <div>
+                            <div className="relative aspect-video w-full overflow-hidden bg-slate-950">
+                              {slideMedia.type === "video" ? (
+                                <video
+                                  src={slideMedia.src}
+                                  autoPlay
+                                  muted
+                                  loop
+                                  playsInline
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : slideMedia.type === "youtube" ? (
+                                <iframe
+                                  src={slideMedia.src}
+                                  title={b.title}
+                                  allow="autoplay; encrypted-media"
+                                  className="pointer-events-none h-full w-full scale-[1.35] object-cover"
+                                />
+                              ) : (
+                                <img
+                                  src={slideMedia.src}
+                                  alt={b.title}
+                                  className="h-full w-full object-cover"
+                                />
+                              )}
+                              <span className="absolute left-2.5 top-2.5 rounded-md bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-orange-300">
+                                Slide #{idx + 1} • {slideMedia.type.toUpperCase()}
+                              </span>
+                            </div>
+                            <div className="p-3.5">
+                              <h4 className="truncate text-sm font-bold text-white">{b.title}</h4>
+                              {b.subtitle && (
+                                <p className="mt-0.5 truncate text-xs text-amber-300/90">
+                                  {b.subtitle}
+                                </p>
+                              )}
+                              <p className="mt-1.5 text-[11px] text-slate-400">
+                                Links to:{" "}
+                                <strong className="text-slate-200">
+                                  {b.movie?.movieName || "None"}
+                                </strong>{" "}
+                                • {b.slideIntervalSec || globalSlideIntervalSec}s
                               </p>
-                            )}
-                            <p className="mt-1.5 text-[11px] text-slate-400">
-                              Links to:{" "}
-                              <strong className="text-slate-200">
-                                {b.movie?.movieName || "None"}
-                              </strong>{" "}
-                              • {b.slideIntervalSec || globalSlideIntervalSec}s
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 border-t border-slate-800 px-3.5 py-2.5">
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => handleReorderBanner(idx, -1)}
-                              title="Move Up"
-                              className="rounded-lg border border-slate-700 bg-slate-950 p-1.5 text-slate-300 transition hover:border-slate-500 hover:text-white disabled:opacity-35"
-                            >
-                              <ArrowUp className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === banners.length - 1}
-                              onClick={() => handleReorderBanner(idx, 1)}
-                              title="Move Down"
-                              className="rounded-lg border border-slate-700 bg-slate-950 p-1.5 text-slate-300 transition hover:border-slate-500 hover:text-white disabled:opacity-35"
-                            >
-                              <ArrowDown className="h-3.5 w-3.5" />
-                            </button>
+                            </div>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteBanner(b._id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20"
-                          >
-                            <Trash2 className="h-3 w-3" /> Remove
-                          </button>
+                          <div className="flex items-center justify-between gap-2 border-t border-slate-800 px-3.5 py-2.5">
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => handleReorderBanner(idx, -1)}
+                                title="Move Up"
+                                className="rounded-lg border border-slate-700 bg-slate-950 p-1.5 text-slate-300 transition hover:border-slate-500 hover:text-white disabled:opacity-35"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === banners.length - 1}
+                                onClick={() => handleReorderBanner(idx, 1)}
+                                title="Move Down"
+                                className="rounded-lg border border-slate-700 bg-slate-950 p-1.5 text-slate-300 transition hover:border-slate-500 hover:text-white disabled:opacity-35"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteBanner(b._id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20"
+                            >
+                              <Trash2 className="h-3 w-3" /> Remove
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
