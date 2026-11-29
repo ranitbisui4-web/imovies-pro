@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
+  Building2,
   Clock,
   Coffee,
   MapPin,
@@ -91,17 +92,21 @@ const Home = () => {
     );
   }, [shows, selectedCity]);
 
+  const isCityEmpty = !loading && selectedCity !== "All" && filteredShows.length === 0;
+
   const displayedMovies = useMemo(() => {
+    if (selectedCity !== "All" && filteredShows.length === 0) {
+      return [];
+    }
+
     let list = [...movies];
-    if (selectedCity !== "All" && filteredShows.length > 0) {
+    if (selectedCity !== "All") {
       const cityMovieIds = new Set(
         filteredShows.map((s) => String(s.movie?._id || s.movie || "")).filter(Boolean)
       );
-      if (cityMovieIds.size > 0) {
-        const matching = list.filter((m) => cityMovieIds.has(String(m._id)));
-        if (matching.length > 0) list = matching;
-      }
+      list = list.filter((m) => cityMovieIds.has(String(m._id)));
     }
+
     if (activeTab === "Top Rated") {
       list.sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0));
     } else if (activeTab === "Coming Soon") {
@@ -238,6 +243,16 @@ const Home = () => {
               className="h-80 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/70"
             />
           ))}
+        </div>
+      ) : isCityEmpty ? (
+        <div className="my-6 rounded-2xl border border-slate-800 bg-[#111827] px-6 py-10 text-center">
+          <Building2 className="mx-auto mb-3 h-9 w-9 text-slate-600" />
+          <p className="text-base font-bold text-white">
+            No theatres currently operating in this city
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            No active cinemas or scheduled shows are available in {selectedCity} right now. Switch cities or check back later.
+          </p>
         </div>
       ) : displayedMovies.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-[#111827] p-12 text-center text-slate-400">
