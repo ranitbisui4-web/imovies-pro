@@ -8,6 +8,7 @@ import {
   Calendar,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
   Crown,
@@ -207,11 +208,11 @@ const AdminDashboard = () => {
   const [savingMovie, setSavingMovie] = useState(false);
   const [movieSearch, setMovieSearch] = useState("");
 
-  // Quick-Schedule Modal state
+  // Quick-Schedule Modal state (supports multi-theatre selection)
   const [quickScheduleModalOpen, setQuickScheduleModalOpen] = useState(false);
   const [quickScheduleForm, setQuickScheduleForm] = useState({
     movie: "",
-    theatre: "",
+    theatres: [],
     screenName: "Screen 1 • Dolby Atmos",
     startDate: new Date().toISOString().split("T")[0],
     endDate: new Date().toISOString().split("T")[0],
@@ -377,7 +378,7 @@ const AdminDashboard = () => {
     const today = new Date().toISOString().split("T")[0];
     setQuickScheduleForm({
       movie: movieId || movies[0]?._id || "",
-      theatre: theatres[0]?._id || "",
+      theatres: theatres[0]?._id ? [String(theatres[0]._id)] : [],
       screenName: "Screen 1 • Dolby Atmos",
       startDate: today,
       endDate: today,
@@ -534,6 +535,19 @@ const AdminDashboard = () => {
     }
   };
 
+  const toggleQuickTheatre = (theatreId) => {
+    const idStr = String(theatreId);
+    setQuickScheduleForm((prev) => {
+      const exists = prev.theatres.includes(idStr);
+      return {
+        ...prev,
+        theatres: exists
+          ? prev.theatres.filter((t) => t !== idStr)
+          : [...prev.theatres, idStr],
+      };
+    });
+  };
+
   const toggleQuickTiming = (time24) => {
     setQuickScheduleForm((prev) => {
       const exists = prev.timings.includes(time24);
@@ -548,8 +562,8 @@ const AdminDashboard = () => {
 
   const handleBatchScheduleShows = async (e) => {
     e.preventDefault();
-    if (!quickScheduleForm.movie || !quickScheduleForm.theatre) {
-      notify("Select both a movie and a theatre first.");
+    if (!quickScheduleForm.movie || quickScheduleForm.theatres.length === 0) {
+      notify("Select a movie and at least one theatre first.");
       return;
     }
     if (quickScheduleForm.timings.length === 0) {
@@ -566,23 +580,25 @@ const AdminDashboard = () => {
     setSchedulingBatch(true);
     try {
       const requestsToRun = [];
-      for (const showdate of dates) {
-        for (const showtime of quickScheduleForm.timings) {
-          requestsToRun.push(
-            api.post("/shows", {
-              movie: quickScheduleForm.movie,
-              theatre: quickScheduleForm.theatre,
-              screenName: quickScheduleForm.screenName,
-              showdate,
-              showtime,
-            })
-          );
+      for (const theatreId of quickScheduleForm.theatres) {
+        for (const showdate of dates) {
+          for (const showtime of quickScheduleForm.timings) {
+            requestsToRun.push(
+              api.post("/shows", {
+                movie: quickScheduleForm.movie,
+                theatre: theatreId,
+                screenName: quickScheduleForm.screenName,
+                showdate,
+                showtime,
+              })
+            );
+          }
         }
       }
 
       await Promise.all(requestsToRun);
       notify(
-        `Scheduled ${requestsToRun.length} showtime(s) across ${dates.length} day(s)!`
+        `Scheduled ${requestsToRun.length} showtime(s) across ${quickScheduleForm.theatres.length} theatre(s) and ${dates.length} day(s)!`
       );
       setQuickScheduleModalOpen(false);
       loadAll();
@@ -971,9 +987,10 @@ const AdminDashboard = () => {
     return map;
   }, [theatres, shows, bookings]);
 
-  const selectedQuickTheatre = useMemo(
-    () => theatres.find((t) => String(t._id) === String(quickScheduleForm.theatre)),
-    [theatres, quickScheduleForm.theatre]
+  const selectedQuickTheatres = useMemo(
+    () =>
+      theatres.filter((t) => quickScheduleForm.theatres.includes(String(t._id))),
+    [theatres, quickScheduleForm.theatres]
   );
 
   const selectedShowMovie = useMemo(
@@ -1136,7 +1153,9 @@ const AdminDashboard = () => {
     quickScheduleForm.startDate,
     quickScheduleForm.endDate
   ).length;
-  const totalBatchShows = batchDaysCount * quickScheduleForm.timings.length;
+  const selectedTheatresCount = quickScheduleForm.theatres.length;
+  const totalBatchShows =
+    selectedTheatresCount * batchDaysCount * quickScheduleForm.timings.length;
 
   const navItems = [
     ...(isManager
@@ -2415,7 +2434,6 @@ const AdminDashboard = () => {
             </div>
           )}
 
-          {/* REFACTORED HERO BANNERS SECTION */}
           {tab === "banners" && (
             <div className="space-y-6">
               <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-4 sm:flex-row sm:items-center">
@@ -2684,7 +2702,6 @@ const AdminDashboard = () => {
             </div>
           )}
 
-          {/* REFACTORED ALL BOOKINGS SECTION */}
           {tab === "bookings" && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -3559,7 +3576,7 @@ const AdminDashboard = () => {
         </div>
       )}
 
-      {/* Quick-Schedule Showtime Modal (Date Range + Multi-Time Chips) */}
+      {/* Quick-Schedule Showtime Modal (Multi-Theatre + Date Range + Multi-Time Chips) */}
       {quickScheduleModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-700 bg-[#0f172a] shadow-2xl">
@@ -3569,7 +3586,7 @@ const AdminDashboard = () => {
                 <div>
                   <h2 className="text-base font-black text-white">Quick-Schedule Showtimes</h2>
                   <p className="text-[11px] text-slate-400">
-                    Assign theatre, date range, and multiple daily show timings at once.
+                    Assign one or more theatres, date range, and multiple daily show timings at once.
                   </p>
                 </div>
               </div>
@@ -3604,59 +3621,67 @@ const AdminDashboard = () => {
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
-                    Select Theatre *
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-slate-300">
+                    Select Theatres (Select One or More) *
                   </label>
-                  <select
-                    required
-                    value={quickScheduleForm.theatre}
-                    onChange={(e) =>
-                      setQuickScheduleForm({ ...quickScheduleForm, theatre: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2.5 text-xs font-semibold text-white"
-                  >
-                    <option value="">-- Select Theatre --</option>
-                    {theatres.map((t) => (
-                      <option key={t._id} value={t._id}>
-                        {t.theatreName} ({t.city || t.location})
-                      </option>
-                    ))}
-                  </select>
+                  <span className="text-[10px] font-semibold text-orange-300">
+                    {selectedTheatresCount} selected
+                  </span>
                 </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-300">
-                    Screen / Auditorium *
-                  </label>
-                  <input
-                    required
-                    value={quickScheduleForm.screenName}
-                    onChange={(e) =>
-                      setQuickScheduleForm({ ...quickScheduleForm, screenName: e.target.value })
-                    }
-                    placeholder="e.g., Audi 2 • Dolby Atmos"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2.5 text-xs text-white"
-                  />
+                <div className="flex flex-wrap gap-2">
+                  {theatres.map((t) => {
+                    const idStr = String(t._id);
+                    const active = quickScheduleForm.theatres.includes(idStr);
+                    return (
+                      <button
+                        key={t._id}
+                        type="button"
+                        onClick={() => toggleQuickTheatre(t._id)}
+                        className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                          active
+                            ? "bg-orange-500 text-slate-950"
+                            : "border border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
+                        }`}
+                      >
+                        {t.theatreName} ({t.city || t.location})
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {selectedQuickTheatre && (
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                  Screen / Auditorium *
+                </label>
+                <input
+                  required
+                  value={quickScheduleForm.screenName}
+                  onChange={(e) =>
+                    setQuickScheduleForm({ ...quickScheduleForm, screenName: e.target.value })
+                  }
+                  placeholder="e.g., Audi 2 • Dolby Atmos"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2.5 text-xs text-white"
+                />
+              </div>
+
+              {selectedQuickTheatres.length === 1 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3.5 py-2 text-[11px] text-slate-300">
                   <span className="font-bold text-slate-400">Theatre Seat Tiers:</span>
                   <span>
                     Balcony:{" "}
                     <strong className="text-emerald-400">
-                      ₹{selectedQuickTheatre.balconySeatPrice}
+                      ₹{selectedQuickTheatres[0].balconySeatPrice}
                     </strong>{" "}
                     • Middle:{" "}
                     <strong className="text-emerald-400">
-                      ₹{selectedQuickTheatre.middleSeatPrice}
+                      ₹{selectedQuickTheatres[0].middleSeatPrice}
                     </strong>{" "}
                     • Lower:{" "}
                     <strong className="text-emerald-400">
-                      ₹{selectedQuickTheatre.lowerSeatPrice}
+                      ₹{selectedQuickTheatres[0].lowerSeatPrice}
                     </strong>
                   </span>
                 </div>
@@ -3753,8 +3778,9 @@ const AdminDashboard = () => {
               <div className="flex items-center justify-between border-t border-slate-800 pt-4">
                 <p className="text-[11px] text-slate-400">
                   Will create{" "}
-                  <strong className="text-white">{totalBatchShows} showtime(s)</strong> ({batchDaysCount}{" "}
-                  day × {quickScheduleForm.timings.length} slot)
+                  <strong className="text-white">{totalBatchShows} showtime(s)</strong> (
+                  {selectedTheatresCount} theatre × {batchDaysCount} day ×{" "}
+                  {quickScheduleForm.timings.length} slot)
                 </p>
                 <div className="flex gap-2">
                   <button
