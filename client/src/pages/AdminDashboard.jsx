@@ -95,6 +95,7 @@ const EMPTY_MOVIE = {
   bannerUrl: "",
   trailerUrl: "",
   cast: "",
+  assignedTheatres: [],
 };
 
 const EMPTY_THEATRE = {
@@ -280,6 +281,7 @@ const AdminDashboard = () => {
     movie: "",
     slideIntervalSec: 5,
   });
+  const [editingBannerId, setEditingBannerId] = useState(null);
 
   // Shows & Delay Control state
   const [showViewMode, setShowViewMode] = useState("list");
@@ -561,6 +563,9 @@ const AdminDashboard = () => {
       bannerUrl: m.bannerUrl || "",
       trailerUrl: m.trailerUrl || "",
       cast: Array.isArray(m.cast) ? m.cast.join(", ") : m.cast || "",
+      assignedTheatres: Array.isArray(m.assignedTheatres)
+        ? m.assignedTheatres.map((t) => String(t?._id || t))
+        : [],
     });
     setIsMovieDrawerOpen(true);
   };
@@ -846,16 +851,65 @@ const AdminDashboard = () => {
     }
   };
 
+  const allowedTheatres = useMemo(() => {
+    if (isManager) return theatres;
+    const idSet = new Set(
+      Array.isArray(user?.assignedTheatres)
+        ? user.assignedTheatres.map((t) => String(t?._id || t))
+        : []
+    );
+    const nameNorm = String(user?.theatreName || "").trim().toLowerCase();
+    const matched = theatres.filter(
+      (t) =>
+        idSet.has(String(t._id)) ||
+        (nameNorm && String(t.theatreName || "").trim().toLowerCase() === nameNorm)
+    );
+    return matched.length > 0 ? matched : theatres;
+  }, [isManager, theatres, user]);
+  const getMoviesForTheatre = (theatreId) => {
+    if (isManager || !theatreId) return movies;
+    return movies.filter((m) => {
+      const assigned = Array.isArray(m.assignedTheatres) ? m.assignedTheatres : [];
+      if (assigned.length === 0) return true;
+      return assigned.some((t) => String(t?._id || t) === String(theatreId));
+    });
+  };
+  const startEditBanner = (banner) => {
+    setEditingBannerId(banner._id);
+    setBannerForm({
+      title: banner.title || "",
+      subtitle: banner.subtitle || "",
+      imageUrl: banner.imageUrl || "",
+      movie: banner.movie?._id || banner.movie || "",
+      slideIntervalSec: Number(banner.slideIntervalSec) || Number(globalSlideIntervalSec) || 5,
+    });
+  };
+  const cancelEditBanner = () => {
+    setEditingBannerId(null);
+    setBannerForm({
+      title: "",
+      subtitle: "",
+      imageUrl: "",
+      movie: movies[0]?._id || "",
+      slideIntervalSec: Number(globalSlideIntervalSec) || 5,
+    });
+  };
   const handleAddBanner = async (e) => {
     e.preventDefault();
     try {
       const payload = {
         ...bannerForm,
-        movie: bannerForm.movie || undefined,
+        movie: bannerForm.movie || null,
         slideIntervalSec: Number(globalSlideIntervalSec) || 5,
       };
-      await api.post("/banners", payload);
-      notify("Hero banner published to Home slideshow.");
+      if (editingBannerId) {
+        await api.put(`/banners/${editingBannerId}`, payload);
+        notify("Hero banner updated.");
+        setEditingBannerId(null);
+      } else {
+        await api.post("/banners", payload);
+        notify("Hero banner published to Home slideshow.");
+      }
       sessionStorage.removeItem("imovies_banners_cache");
       setBannerForm({
         title: "",
@@ -2114,8 +2168,8 @@ const filteredBookings = useMemo(() => {
                         <option value="">
                           {theatres.length > 0 ? "-- Select Theatre --" : "Add a theatre first"}
                         </option>
-                        {theatres.map((t) => (
-                          <option key={t._id} value={t._id}>
+                        {allowedTheatres.map((t) => (
+  <option key={t._id} value={t._id}>
                             {t.theatreName} ({t.city || t.location})
                           </option>
                         ))}
@@ -2577,7 +2631,7 @@ const filteredBookings = useMemo(() => {
                   onSubmit={handleAddBanner}
                   className="space-y-3.5 rounded-2xl border border-slate-800 bg-[#111827] p-5 lg:col-span-5"
                 >
-                  <h3 className="text-sm font-bold text-white">Add Hero Slideshow Banner</h3>
+                  <h3 className="text-sm font-bold text-white">{editingBannerId ? "Edit Hero Slideshow Banner" : "Add Hero Slideshow Banner"}</h3>
 
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-slate-300">
@@ -2643,7 +2697,7 @@ const filteredBookings = useMemo(() => {
                     type="submit"
                     className="w-full rounded-xl bg-orange-600 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-400"
                   >
-                    Publish Banner Slide
+                    {editingBannerId ? "Save Banner Changes" : "Publish Banner Slide"}
                   </button>
                 </form>
 
@@ -2831,6 +2885,13 @@ const filteredBookings = useMemo(() => {
                             </div>
 
                             <button
+      type="button"
+      onClick={() => startEditBanner(b)}
+      className="inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300 transition hover:bg-amber-500/20"
+    >
+      Edit
+    </button>
+    <button
                               type="button"
                               onClick={() => handleDeleteBanner(b._id)}
                               className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20"
@@ -3692,7 +3753,38 @@ const filteredBookings = useMemo(() => {
                 />
               </div>
 
-              {!editingMovieId && (
+              <div>
+      <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-300">
+        Assign Theatres (Optional ? Leave Empty for All Theatres)
+      </label>
+      <div className="flex flex-wrap gap-2">
+        {theatres.map((t) => {
+          const idStr = String(t._id);
+          const selected = (movieForm.assignedTheatres || []).includes(idStr);
+          return (
+            <button
+              key={t._id}
+              type="button"
+              onClick={() => {
+                const current = movieForm.assignedTheatres || [];
+                const next = selected
+                  ? current.filter((x) => x !== idStr)
+                  : [...current, idStr];
+                setMovieForm({ ...movieForm, assignedTheatres: next });
+              }}
+              className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                selected
+                  ? "border-rose-500 bg-rose-500 text-white"
+                  : "border-slate-700 bg-slate-900/80 text-slate-300 hover:border-slate-500"
+              }`}
+            >
+              {t.theatreName} ({t.city || t.location})
+            </button>
+          );
+        })}
+      </div>
+    </div>
+    {!editingMovieId && (
                 <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-semibold text-amber-200">
                   <input
                     type="checkbox"

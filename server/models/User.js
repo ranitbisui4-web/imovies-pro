@@ -1,5 +1,4 @@
-const mongoose = require("mongoose");
-
+﻿const mongoose = require("mongoose");
 const userSchema = new mongoose.Schema(
   {
     username: { type: String, required: true, trim: true },
@@ -14,9 +13,9 @@ const userSchema = new mongoose.Schema(
     isApproved: { type: Boolean, default: true },
     theatreName: { type: String, default: "" },
     theatreRequestName: { type: String, default: "" },
+    assignedTheatres: [{ type: mongoose.Schema.Types.ObjectId, ref: "Theatre" }],
     favorites: [{ type: mongoose.Schema.Types.ObjectId, ref: "Movie" }],
   },
   { timestamps: true }
 );
-
 module.exports = mongoose.model("User", userSchema);

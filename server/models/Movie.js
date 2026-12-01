@@ -1,5 +1,4 @@
-const mongoose = require("mongoose");
-
+﻿const mongoose = require("mongoose");
 const movieSchema = new mongoose.Schema(
   {
     movieName: { type: String, required: true, trim: true },
@@ -14,9 +13,9 @@ const movieSchema = new mongoose.Schema(
     bannerUrl: { type: String, default: "" },
     trailerUrl: { type: String, default: "" },
     cast: { type: [String], default: [] },
+    assignedTheatres: [{ type: mongoose.Schema.Types.ObjectId, ref: "Theatre" }],
     isFeatured: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
-
 module.exports = mongoose.model("Movie", movieSchema);
