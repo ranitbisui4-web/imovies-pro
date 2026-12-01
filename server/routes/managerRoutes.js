@@ -1,10 +1,32 @@
-const express = require("express");
+﻿const express = require("express");
 const router = express.Router();
 const User = require("../models/User");
 const City = require("../models/City");
+const Theatre = require("../models/Theatre");
 const Notification = require("../models/Notification");
 const { protect, managerOnly } = require("../middlewares/authMiddleware");
-
+const normalizeTheatreIds = (val) => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map((id) => String(id).trim()).filter(Boolean);
+  if (typeof val === "string") {
+    return val.split(",").map((id) => id.trim()).filter(Boolean);
+  }
+  return [];
+};
+const resolveTheatreName = async (theatreName, assignedTheatreIds) => {
+  if (typeof theatreName === "string" && theatreName.trim()) {
+    return theatreName.trim();
+  }
+  if (Array.isArray(assignedTheatreIds) && assignedTheatreIds.length > 0) {
+    const theatres = await Theatre.find({ _id: { $in: assignedTheatreIds } })
+      .select("theatreName")
+      .lean();
+    if (theatres.length > 0) {
+      return theatres.map((t) => t.theatreName).join(", ");
+    }
+  }
+  return "";
+};
 // Public or Admin: list official cities for dropdowns
 router.get("/cities", async (req, res) => {
   try {
@@ -14,24 +36,20 @@ router.get("/cities", async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
-
 // Manager-only: add a city
 router.post("/cities", protect, managerOnly, async (req, res) => {
   try {
     const name = String(req.body.name || "").trim();
     const state = String(req.body.state || "").trim();
     if (!name) return res.status(400).json({ message: "City name is required." });
-
     const exists = await City.findOne({ name: { $regex: `^${name}$`, $options: "i" } });
     if (exists) return res.status(400).json({ message: "City already exists." });
-
     const city = await City.create({ name, state });
     res.status(201).json(city);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
-
 // Manager-only: delete a city
 router.delete("/cities/:id", protect, managerOnly, async (req, res) => {
   try {
@@ -41,21 +59,23 @@ router.delete("/cities/:id", protect, managerOnly, async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
-
 // Manager-only: list all users (Managers, Admins, and Customers)
 router.get("/users", protect, managerOnly, async (req, res) => {
   try {
-    const users = await User.find().select("-password").sort({ createdAt: -1 });
+    const users = await User.find()
+      .populate("assignedTheatres", "theatreName city location")
+      .select("-password")
+      .sort({ createdAt: -1 });
     res.json(users);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
-
 // Manager-only: pending admin requests
 router.get("/requests", protect, managerOnly, async (req, res) => {
   try {
     const pending = await User.find({ role: "admin", isApproved: false })
+      .populate("assignedTheatres", "theatreName city location")
       .select("-password")
       .sort({ createdAt: -1 });
     res.json(pending);
@@ -63,47 +83,59 @@ router.get("/requests", protect, managerOnly, async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
-
 // Manager-only: approve pending admin
 router.patch("/requests/:id/approve", protect, managerOnly, async (req, res) => {
   try {
+    const applicant = await User.findById(req.params.id);
+    if (!applicant) return res.status(404).json({ message: "Applicant not found." });
+    const assignedTheatres =
+      "assignedTheatres" in req.body
+        ? normalizeTheatreIds(req.body.assignedTheatres)
+        : normalizeTheatreIds(applicant.assignedTheatres);
+    let theatreName = await resolveTheatreName(req.body.theatreName, assignedTheatres);
+    if (!theatreName) {
+      theatreName = String(applicant.theatreName || applicant.theatreRequestName || "").trim();
+    }
     const user = await User.findByIdAndUpdate(
       req.params.id,
-      { role: "admin", isApproved: true },
+      {
+        role: "admin",
+        isApproved: true,
+        assignedTheatres,
+        theatreName,
+      },
       { new: true }
-    ).select("-password");
-    if (!user) return res.status(404).json({ message: "Applicant not found." });
-
+    )
+      .populate("assignedTheatres", "theatreName city location")
+      .select("-password");
     await Notification.create({
       recipientRole: "admin",
       recipientUser: user._id,
       type: "admin_approved",
       title: "Admin Request Approved",
-      message: "Your Theatre Admin access has been approved by the Head Manager.",
+      message: theatreName
+        ? `Your Theatre Admin access for ${theatreName} has been approved by the Head Manager.`
+        : "Your Theatre Admin access has been approved by the Head Manager.",
     });
-
     res.json({ message: `${user.username} approved as Theatre Admin.`, user });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
-
 // Manager-only: reject pending admin
 router.patch("/requests/:id/reject", protect, managerOnly, async (req, res) => {
   try {
     const user = await User.findByIdAndUpdate(
       req.params.id,
-      { role: "user", isApproved: true, theatreRequestName: "" },
+      { role: "user", isApproved: true, theatreRequestName: "", assignedTheatres: [] },
       { new: true }
     ).select("-password");
     if (!user) return res.status(404).json({ message: "User not found." });
-
     res.json({ message: "Request declined.", user });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
-
 // Manager-only: change or remove a Manager or Admin role
 router.patch("/users/:id/role", protect, managerOnly, async (req, res) => {
   try {
@@ -114,7 +146,8 @@ router.patch("/users/:id/role", protect, managerOnly, async (req, res) => {
     if (String(req.user._id) === String(req.params.id) && role !== "manager") {
       return res.status(400).json({ message: "You cannot remove your own Head Manager role." });
     }
-
+    const assignedTheatres =
+      "assignedTheatres" in req.body ? normalizeTheatreIds(req.body.assignedTheatres) : undefined;
     const update = {
       role,
       isApproved: true,
@@ -122,15 +155,24 @@ router.patch("/users/:id/role", protect, managerOnly, async (req, res) => {
     if (role === "user") {
       update.theatreName = "";
       update.theatreRequestName = "";
-    } else if (role === "admin" && theatreName) {
-      update.theatreName = String(theatreName).trim();
+      update.assignedTheatres = [];
+    } else if (role === "admin") {
+      if (assignedTheatres !== undefined) {
+        update.assignedTheatres = assignedTheatres;
+      }
+      const resolvedName = await resolveTheatreName(theatreName, assignedTheatres);
+      if (resolvedName) {
+        update.theatreName = resolvedName;
+      } else if (typeof theatreName === "string") {
+        update.theatreName = theatreName.trim();
+      }
+    } else if (role === "manager") {
+      update.assignedTheatres = [];
     }
-
-    const updated = await User.findByIdAndUpdate(req.params.id, update, { new: true }).select(
-      "-password"
-    );
+    const updated = await User.findByIdAndUpdate(req.params.id, update, { new: true })
+      .populate("assignedTheatres", "theatreName city location")
+      .select("-password");
     if (!updated) return res.status(404).json({ message: "User not found." });
-
     res.json({
       message: `${updated.username}'s role is now ${role.toUpperCase()}.`,
       user: updated,
@@ -139,5 +181,4 @@ router.patch("/users/:id/role", protect, managerOnly, async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
-
 module.exports = router;

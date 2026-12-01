@@ -214,6 +214,8 @@ const AdminDashboard = () => {
   const [banners, setBanners] = useState([]);
   const [requests, setRequests] = useState([]);
   const [allUsers, setAllUsers] = useState([]);
+  const [adminTheatreSelection, setAdminTheatreSelection] = useState({});
+  const [adminTheatreNameDraft, setAdminTheatreNameDraft] = useState({});
   const [cities, setCities] = useState([]);
   const [statusMsg, setStatusMsg] = useState("");
   const [loading, setLoading] = useState(true);
@@ -874,6 +876,23 @@ const AdminDashboard = () => {
       return assigned.some((t) => String(t?._id || t) === String(theatreId));
     });
   };
+  const toggleAdminTheatreSelection = (targetId, theatreId, defaultTheatreName = "") => {
+    const tKey = String(targetId);
+    const idStr = String(theatreId);
+    setAdminTheatreSelection((prev) => {
+      const current = Array.isArray(prev[tKey]) ? prev[tKey] : [];
+      const exists = current.includes(idStr);
+      const nextIds = exists ? current.filter((x) => x !== idStr) : [...current, idStr];
+      const names = nextIds
+        .map((id) => theatres.find((t) => String(t._id) === id)?.theatreName)
+        .filter(Boolean);
+      setAdminTheatreNameDraft((namePrev) => ({
+        ...namePrev,
+        [tKey]: names.length > 0 ? names.join(", ") : (namePrev[tKey] ?? defaultTheatreName),
+      }));
+      return { ...prev, [tKey]: nextIds };
+    });
+  };
   const startEditBanner = (banner) => {
     setEditingBannerId(banner._id);
     setBannerForm({
@@ -951,7 +970,12 @@ const AdminDashboard = () => {
 
   const handleApproveAdmin = async (id) => {
     try {
-      const { data } = await api.patch(`/manager/requests/${id}/approve`);
+      const selectedIds = adminTheatreSelection[String(id)] || [];
+      const customName = String(adminTheatreNameDraft[String(id)] ?? "").trim();
+      const { data } = await api.patch(`/manager/requests/${id}/approve`, {
+        assignedTheatres: selectedIds,
+        theatreName: customName,
+      });
       notify(data.message);
       loadAll();
     } catch (err) {
@@ -971,7 +995,14 @@ const AdminDashboard = () => {
 
   const handleChangeUserRole = async (id, newRole) => {
     try {
-      const { data } = await api.patch(`/manager/users/${id}/role`, { role: newRole });
+      const selectedIds = adminTheatreSelection[String(id)] || [];
+      const customName = String(adminTheatreNameDraft[String(id)] ?? "").trim();
+      const { data } = await api.patch(`/manager/users/${id}/role`, {
+        role: newRole,
+        ...(newRole === "admin"
+          ? { assignedTheatres: selectedIds, theatreName: customName }
+          : {}),
+      });
       notify(data.message);
       loadAll();
     } catch (err) {
