@@ -1,24 +1,105 @@
-@tailwind base;
+﻿@tailwind base;
 @tailwind components;
 @tailwind utilities;
-
+html {
+  scroll-behavior: smooth;
+}
 body {
-  background-color: #090d16;
-  color: #f1f5f9;
+  background-color: #07090f;
+  color: #f8fafc;
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
-
 /* Subtle cinema scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #090d16;
+  background: #07090f;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #23293d;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #e50914;
+  background: #ff3355;
+}
+/* Cinema UI Animations */
+@keyframes imvFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes imvFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes imvPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+@keyframes imvPulseHold {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(251, 191, 36, 0);
+  }
+}
+@keyframes imvShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+.anim-fade-up {
+  animation: imvFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-fade-in {
+  animation: imvFadeIn 0.22s ease-out both;
+}
+.anim-pop-in {
+  animation: imvPopIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-seat-hold {
+  animation: imvPulseHold 1.8s infinite;
+}
+.anim-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(18, 22, 36, 0.55) 25%,
+    rgba(35, 41, 61, 0.85) 50%,
+    rgba(18, 22, 36, 0.55) 75%
+  );
+  background-size: 200% 100%;
+  animation: imvShimmer 1.4s infinite linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .anim-fade-up,
+  .anim-fade-in,
+  .anim-pop-in,
+  .anim-seat-hold,
+  .anim-shimmer {
+    animation: none !important;
+    transition: none !important;
+  }
 }

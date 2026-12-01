@@ -1,10 +1,10 @@
-import React from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+﻿import React from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { AIControlProvider } from "./context/AIControlContext";
 import Navbar from "./components/Navbar";
 import AIAssistant from "./components/AIAssistant";
-
 import Home from "./pages/Home";
 import MovieDetails from "./pages/MovieDetails";
 import MovieShows from "./pages/MovieShows";
@@ -16,7 +16,6 @@ import Register from "./pages/Register";
 import AdminDashboard from "./pages/AdminDashboard";
 import Canteen from "./pages/Canteen";
 import ProfileSettings from "./pages/ProfileSettings";
-
 const ProtectedRoute = ({ children, adminOnly = false }) => {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
@@ -25,73 +24,67 @@ const ProtectedRoute = ({ children, adminOnly = false }) => {
   }
   return children;
 };
-
-const AppRoutes = () => (
-  <div className="min-h-screen bg-[#090d16] text-slate-100">
-    <Navbar />
-    <main className="pb-20">
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/movie/:id" element={<MovieDetails />} />
-        <Route path="/shows/:movieId" element={<MovieShows />} />
-        <Route path="/seats/:showId" element={<SeatSelection />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route
-          path="/bookings"
-          element={
-            <ProtectedRoute>
-              <MyBookings />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/canteen"
-          element={
-            <ProtectedRoute>
-              <Canteen />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/profile"
-          element={
-            <ProtectedRoute>
-              <ProfileSettings />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/favorites"
-          element={
-            <ProtectedRoute>
-              <Favorites />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute adminOnly>
-              <AdminDashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </main>
-    <AIAssistant />
-  </div>
+const AnimatedPage = ({ children }) => (
+  <motion.div
+    initial={{ opacity: 0, y: 10 }}
+    animate={{ opacity: 1, y: 0 }}
+    exit={{ opacity: 0, y: -6 }}
+    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+  >
+    {children}
+  </motion.div>
 );
-
+const AppRoutes = () => {
+  const location = useLocation();
+  return (
+    <div className="min-h-screen bg-[#07090f] text-slate-50 selection:bg-[#ff3355] selection:text-white">
+      <Navbar />
+      <main className="pb-20">
+        <AnimatePresence mode="wait">
+          <Routes location={location} key={location.pathname}>
+            <Route path="/" element={<AnimatedPage><Home /></AnimatedPage>} />
+            <Route path="/movie/:id" element={<AnimatedPage><MovieDetails /></AnimatedPage>} />
+            <Route path="/shows/:movieId" element={<AnimatedPage><MovieShows /></AnimatedPage>} />
+            <Route path="/seats/:showId" element={<AnimatedPage><SeatSelection /></AnimatedPage>} />
+            <Route path="/login" element={<AnimatedPage><Login /></AnimatedPage>} />
+            <Route path="/register" element={<AnimatedPage><Register /></AnimatedPage>} />
+            <Route
+              path="/bookings"
+              element={<ProtectedRoute><AnimatedPage><MyBookings /></AnimatedPage></ProtectedRoute>}
+            />
+            <Route
+              path="/canteen"
+              element={<ProtectedRoute><AnimatedPage><Canteen /></AnimatedPage></ProtectedRoute>}
+            />
+            <Route
+              path="/profile"
+              element={<ProtectedRoute><AnimatedPage><ProfileSettings /></AnimatedPage></ProtectedRoute>}
+            />
+            <Route
+              path="/favorites"
+              element={<ProtectedRoute><AnimatedPage><Favorites /></AnimatedPage></ProtectedRoute>}
+            />
+            <Route
+              path="/admin"
+              element={<ProtectedRoute adminOnly><AnimatedPage><AdminDashboard /></AnimatedPage></ProtectedRoute>}
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </AnimatePresence>
+      </main>
+      <AIAssistant />
+    </div>
+  );
+};
 const App = () => (
-  <BrowserRouter>
-    <AuthProvider>
-      <AIControlProvider>
-        <AppRoutes />
-      </AIControlProvider>
-    </AuthProvider>
-  </BrowserRouter>
+  <MotionConfig reducedMotion="user">
+    <BrowserRouter>
+      <AuthProvider>
+        <AIControlProvider>
+          <AppRoutes />
+        </AIControlProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  </MotionConfig>
 );
-
 export default App;

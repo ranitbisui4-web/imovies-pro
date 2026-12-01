@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
 import { io } from "socket.io-client";
 import { Clock, Info, ShieldCheck, Sparkles, Tag } from "lucide-react";
 import api, { API_BASE_URL } from "../services/api";
@@ -193,7 +194,17 @@ const SeatSelection = () => {
     }
   };
 
-  if (!show) return <div className="p-12 text-center text-slate-400">Loading seat layout...</div>;
+  if (!show) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-8">
+        <div className="anim-shimmer mb-6 h-14 w-72 rounded-2xl" />
+        <div className="grid gap-8 lg:grid-cols-[1fr,360px]">
+          <div className="anim-shimmer h-96 rounded-3xl border border-slate-800" />
+          <div className="anim-shimmer h-80 rounded-3xl border border-slate-800" />
+        </div>
+      </div>
+    );
+  }
 
   const { theatre, movie } = show;
   const bookedSet = new Set(show.bookedSeats || []);
@@ -343,7 +354,12 @@ const SeatSelection = () => {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 pb-28 lg:pb-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+        className="mb-6 flex flex-wrap items-center justify-between gap-4"
+      >
         <div>
           <h1 className="text-2xl font-black text-white">{movie.movieName}</h1>
           <p className="text-sm text-slate-400">
@@ -353,11 +369,20 @@ const SeatSelection = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300">
-          {holdRemaining > 0 && (
-            <span className="flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 font-bold text-amber-300">
-              <Clock className="h-3.5 w-3.5" /> Seat Hold: {formatTimer(holdRemaining)}
-            </span>
-          )}
+          <AnimatePresence>
+            {holdRemaining > 0 && (
+              <motion.span
+                key="seat-hold-badge"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                transition={{ duration: 0.2 }}
+                className="flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 font-bold text-amber-300"
+              >
+                <Clock className="h-3.5 w-3.5" /> Seat Hold: {formatTimer(holdRemaining)}
+              </motion.span>
+            )}
+          </AnimatePresence>
           <span className="flex items-center gap-1.5">
             <span className="h-4 w-4 rounded border border-slate-600 bg-slate-800" /> Available
           </span>
@@ -371,20 +396,35 @@ const SeatSelection = () => {
             <span className="h-4 w-4 rounded bg-slate-700 opacity-40" /> Booked
           </span>
         </div>
-      </div>
+      </motion.div>
 
       <div className="grid gap-8 lg:grid-cols-[1fr,360px]">
-        <div className="rounded-3xl border border-slate-800 bg-[#111827] p-6">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+          className="rounded-3xl border border-slate-800 bg-[#111827] p-6"
+        >
           <div className="mx-auto mb-8 max-w-md">
-            <div className="h-2 rounded-full bg-gradient-to-r from-transparent via-red-500 to-transparent shadow-[0_0_25px_rgba(239,68,68,0.8)]" />
+            <motion.div
+              initial={{ scaleX: 0.6, opacity: 0.4 }}
+              animate={{ scaleX: 1, opacity: 1 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              className="h-2 rounded-full bg-gradient-to-r from-transparent via-red-500 to-transparent shadow-[0_0_25px_rgba(239,68,68,0.8)]"
+            />
             <p className="mt-2 text-center text-[11px] font-semibold uppercase tracking-[0.3em] text-slate-500">
               Cinema Screen This Way
             </p>
           </div>
 
           <div className="space-y-7">
-            {sections.map((sec) => (
-              <div key={sec.prefix}>
+            {sections.map((sec, secIdx) => (
+              <motion.div
+                key={sec.prefix}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.24, delay: 0.08 + secIdx * 0.05 }}
+              >
                 <div className="mb-2.5 flex items-center justify-between text-xs">
                   <span className="font-bold uppercase tracking-wider text-slate-300">
                     {sec.label} Class
@@ -399,31 +439,41 @@ const SeatSelection = () => {
                     const isSelected = selectedSeats.includes(seatId);
 
                     return (
-                      <button
+                      <motion.button
                         key={seatId}
+                        type="button"
                         disabled={isBooked || isLocked}
                         onClick={() => toggleSeat(seatId)}
-                        className={`rounded-lg py-2 text-xs font-bold transition ${
+                        whileHover={!isBooked && !isLocked ? { scale: 1.07 } : undefined}
+                        whileTap={!isBooked && !isLocked ? { scale: 0.93 } : undefined}
+                        animate={isSelected ? { scale: 1.04 } : { scale: 1 }}
+                        transition={{ type: "spring", stiffness: 450, damping: 26 }}
+                        className={`rounded-lg py-2 text-xs font-bold transition-colors ${
                           isBooked
                             ? "cursor-not-allowed bg-slate-800/40 text-slate-600 line-through"
                             : isLocked
-                            ? "cursor-not-allowed bg-amber-500/30 text-amber-300"
+                            ? "anim-seat-hold cursor-not-allowed bg-amber-500/30 text-amber-300"
                             : isSelected
                             ? "bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30"
                             : "border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-red-500"
                         }`}
                       >
                         {seatId}
-                      </button>
+                      </motion.button>
                     );
                   })}
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
-        </div>
+        </motion.div>
 
-        <div className="h-fit rounded-3xl border border-slate-800 bg-[#111827] p-6">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+          className="h-fit rounded-3xl border border-slate-800 bg-[#111827] p-6"
+        >
           <h2 className="text-lg font-bold text-white">Booking Summary</h2>
 
           <div className="mt-4 space-y-2.5 text-sm">
@@ -437,27 +487,52 @@ const SeatSelection = () => {
               <span className="text-slate-400">Ticket Subtotal</span>
               <span className="text-white">₹{subtotal}</span>
             </div>
-            {selectedSeats.length > 0 && (
-              <>
-                <div className="flex justify-between text-xs text-slate-400">
-                  <span>Convenience Fee (₹25 × {selectedSeats.length})</span>
-                  <span>₹{convenienceFee}</span>
-                </div>
-                <div className="flex justify-between text-xs text-slate-400">
-                  <span>GST (18% on fee)</span>
-                  <span>₹{gst}</span>
-                </div>
-              </>
-            )}
-            {discount > 0 && (
-              <div className="flex justify-between text-emerald-400">
-                <span>Promo Discount ({code})</span>
-                <span>-₹{discount}</span>
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {selectedSeats.length > 0 && (
+                <motion.div
+                  key="fee-breakdown"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="overflow-hidden space-y-2.5"
+                >
+                  <div className="flex justify-between text-xs text-slate-400">
+                    <span>Convenience Fee (₹25 × {selectedSeats.length})</span>
+                    <span>₹{convenienceFee}</span>
+                  </div>
+                  <div className="flex justify-between text-xs text-slate-400">
+                    <span>GST (18% on fee)</span>
+                    <span>₹{gst}</span>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <AnimatePresence initial={false}>
+              {discount > 0 && (
+                <motion.div
+                  key="promo-discount"
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18 }}
+                  className="flex justify-between text-emerald-400"
+                >
+                  <span>Promo Discount ({code})</span>
+                  <span>-₹{discount}</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
             <div className="flex justify-between border-t border-slate-800 pt-3 text-base font-extrabold text-white">
               <span>Amount Payable</span>
-              <span>₹{total}</span>
+              <motion.span
+                key={total}
+                initial={{ opacity: 0.6, y: -3 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.16 }}
+              >
+                ₹{total}
+              </motion.span>
             </div>
           </div>
 
@@ -472,13 +547,14 @@ const SeatSelection = () => {
                 placeholder="Enter promo code"
                 className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm uppercase text-white outline-none focus:border-red-500"
               />
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.95 }}
                 onClick={() => setPromoCode("IMOVIES20")}
                 className="shrink-0 rounded-xl border border-red-500/40 bg-red-500/10 px-2.5 text-[11px] font-bold text-red-300 hover:bg-red-500/20"
               >
                 20% Off
-              </button>
+              </motion.button>
             </div>
           </div>
 
@@ -493,12 +569,27 @@ const SeatSelection = () => {
             </p>
           </div>
 
-          {error && <p className="mt-3 text-xs font-medium text-red-400">{error}</p>}
+          <AnimatePresence>
+            {error && (
+              <motion.p
+                key="seat-error"
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                className="mt-3 text-xs font-medium text-red-400"
+              >
+                {error}
+              </motion.p>
+            )}
+          </AnimatePresence>
 
-          <button
+          <motion.button
+            type="button"
+            whileHover={selectedSeats.length > 0 && !creatingOrder ? { scale: 1.01 } : undefined}
+            whileTap={selectedSeats.length > 0 && !creatingOrder ? { scale: 0.98 } : undefined}
             onClick={handleProceedToPayment}
             disabled={selectedSeats.length === 0 || creatingOrder}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-red-600/25 transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-red-600/25 transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ShieldCheck className="h-4 w-4" />
             {creatingOrder
@@ -506,34 +597,45 @@ const SeatSelection = () => {
               : user
               ? `Pay with Razorpay ₹${total}`
               : "Sign In to Book"}
-          </button>
+          </motion.button>
 
           <p className="mt-2.5 text-center text-[11px] text-slate-500">
             Powered by Razorpay Checkout (UPI, Cards, Net Banking, Wallets)
           </p>
-        </div>
+        </motion.div>
       </div>
 
       {/* Mobile Sticky Bottom Checkout Bar */}
-      {selectedSeats.length > 0 && (
-        <div className="fixed bottom-14 left-0 right-0 z-30 flex items-center justify-between border-t border-slate-800 bg-[#0b101d]/95 px-4 py-3 backdrop-blur-md lg:hidden">
-          <div>
-            <p className="text-xs text-slate-400">
-              {selectedSeats.length} Seat(s):{" "}
-              <strong className="text-emerald-400">{selectedSeats.join(", ")}</strong>
-            </p>
-            <p className="text-base font-black text-white">₹{total}</p>
-          </div>
-          <button
-            onClick={handleProceedToPayment}
-            disabled={creatingOrder}
-            className="flex items-center gap-1.5 rounded-xl bg-red-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-600/30"
+      <AnimatePresence>
+        {selectedSeats.length > 0 && (
+          <motion.div
+            key="mobile-checkout-bar"
+            initial={{ y: 80, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 80, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 380, damping: 30 }}
+            className="fixed bottom-14 left-0 right-0 z-30 flex items-center justify-between border-t border-slate-800 bg-[#0b101d]/95 px-4 py-3 backdrop-blur-md lg:hidden"
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            {creatingOrder ? "Opening..." : `Pay ₹${total}`}
-          </button>
-        </div>
-      )}
+            <div>
+              <p className="text-xs text-slate-400">
+                {selectedSeats.length} Seat(s):{" "}
+                <strong className="text-emerald-400">{selectedSeats.join(", ")}</strong>
+              </p>
+              <p className="text-base font-black text-white">₹{total}</p>
+            </div>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              onClick={handleProceedToPayment}
+              disabled={creatingOrder}
+              className="flex items-center gap-1.5 rounded-xl bg-red-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-600/30"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {creatingOrder ? "Opening..." : `Pay ₹${total}`}
+            </motion.button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <PaymentGatewayModal
         order={paymentOrder}
