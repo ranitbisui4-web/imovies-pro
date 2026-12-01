@@ -2169,21 +2169,26 @@ const filteredBookings = useMemo(() => {
                       <label className="mb-1 block text-[11px] font-medium text-slate-400">
                         Movie
                       </label>
-                      <select
-                        required
-                        value={showForm.movie}
-                        onChange={(e) => setShowForm({ ...showForm, movie: e.target.value })}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-rose-500"
-                      >
-                        <option value="">
-                          {movies.length > 0 ? "-- Select Movie --" : "Add a movie first"}
-                        </option>
-                        {movies.map((m) => (
-                          <option key={m._id} value={m._id}>
-                            {m.movieName}
-                          </option>
-                        ))}
-                      </select>
+                      {(() => {
+                          const availableMovies = getMoviesForTheatre(showForm.theatre);
+                          return (
+                            <select
+                              required
+                              value={showForm.movie}
+                              onChange={(e) => setShowForm({ ...showForm, movie: e.target.value })}
+                              className="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-rose-500"
+                            >
+                              <option value="">
+                                {availableMovies.length > 0 ? "-- Select Movie --" : "No allowed movies for theatre"}
+                              </option>
+                              {availableMovies.map((m) => (
+                                <option key={m._id} value={m._id}>
+                                  {m.movieName}
+                                </option>
+                              ))}
+                            </select>
+                          );
+                        })()}
                     </div>
 
                     <div>
