@@ -18,7 +18,13 @@ const notificationSchema = new mongoose.Schema(
     message: { type: String, required: true, trim: true },
     type: {
       type: String,
-      enum: ["new_movie", "admin_approved", "admin_removed", "pending_admin"],
+      enum: [
+        "new_movie",
+        "admin_approved",
+        "admin_removed",
+        "pending_admin",
+        "booking_confirmed",
+      ],
       required: true,
     },
     readBy: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],

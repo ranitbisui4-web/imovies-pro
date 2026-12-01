@@ -57,6 +57,13 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
 
   useEffect(() => {
     if (!order) return;
+    setSecondsLeft(300);
+    setStage("INPUT");
+    setError("");
+  }, [order]);
+
+  useEffect(() => {
+    if (!order) return;
     const timer = setInterval(() => {
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
@@ -67,6 +74,24 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
 
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
+
+  const releaseHeldSeats = async () => {
+    if (!order.showId || !Array.isArray(order.seats) || order.seats.length === 0) return;
+    try {
+      await api.post("/payments/release-seats", {
+        showId: order.showId,
+        seats: order.seats,
+        lockToken: order.lockToken || "",
+      });
+    } catch {
+      // Ignore cleanup errors if locks already expired or seats were booked
+    }
+  };
+
+  const handleDismiss = async () => {
+    await releaseHeldSeats();
+    onClose?.();
+  };
 
   const validateInputs = () => {
     if (secondsLeft === 0) return "Seat hold session expired. Please re-select your seats.";
@@ -98,6 +123,12 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
   };
 
   const handlePayNow = async () => {
+    if (secondsLeft === 0) {
+      await releaseHeldSeats();
+      setError("Seat hold session expired. Held seats have been released.");
+      return;
+    }
+
     const validationError = validateInputs();
     if (validationError) {
       setError(validationError);
@@ -112,7 +143,7 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
       setStage("VERIFYING");
       await new Promise((r) => setTimeout(r, 900));
 
-     const { data } = await api.post("/payments/verify", {
+      const { data } = await api.post("/payments/verify", {
         orderId: order.orderId,
         showId: order.showId,
         seats: order.seats,
@@ -120,6 +151,7 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
         promoCode: order.promoCode || "",
         paymentMethod: method,
         paymentDetails: buildPaymentDetails(),
+        lockToken: order.lockToken || "",
       });
 
       setStage("SUCCESS");
@@ -127,15 +159,19 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
         onSuccess(data.booking);
       }, 1100);
     } catch (err) {
+      await releaseHeldSeats();
       setStage("INPUT");
-      setError(err.response?.data?.message || "Payment verification failed. Please try again.");
+      setError(
+        err.response?.data?.message ||
+          "Payment verification failed. Held seats have been released."
+      );
     }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
       <div className="w-full max-w-3xl overflow-hidden rounded-3xl border border-slate-700 bg-[#0f172a] shadow-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#111827] via-[#1e1b4b] to-[#111827] px-6 py-4 border-b border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-gradient-to-r from-[#111827] via-[#1e1b4b] to-[#111827] px-6 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
               <ShieldCheck className="h-5 w-5" />
@@ -149,12 +185,16 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-mono font-bold text-amber-300">
+            <div className="flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-mono text-xs font-bold text-amber-300">
               <Clock className="h-3.5 w-3.5" />
               {mins}:{secs}
             </div>
             {stage === "INPUT" && (
-              <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">
+              <button
+                type="button"
+                onClick={handleDismiss}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
                 <X className="h-5 w-5" />
               </button>
             )}
@@ -289,10 +329,10 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
                           key={app}
                           type="button"
                           onClick={() => setUpiApp(app)}
-                          className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          className={`rounded-full border px-3 py-1 text-xs font-semibold ${
                             upiApp === app
-                              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                              : "bg-slate-800 text-slate-400 border border-slate-700"
+                              ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-300"
+                              : "border-slate-700 bg-slate-800 text-slate-400"
                           }`}
                         >
                           {app}
@@ -374,7 +414,7 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
                           maxLength={4}
                           value={cardCvv}
                           onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                          placeholder="•••"
+                          placeholder="••••"
                           className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 font-mono text-sm text-white outline-none focus:border-red-500"
                         />
                       </div>

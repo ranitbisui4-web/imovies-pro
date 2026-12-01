@@ -45,29 +45,96 @@ const SeatSelection = () => {
   const [paymentOrder, setPaymentOrder] = useState(null);
   const [error, setError] = useState("");
   const [holdRemaining, setHoldRemaining] = useState(0);
+  const [nowTick, setNowTick] = useState(Date.now());
+
   const socketRef = useRef(null);
+  const selectedSeatsRef = useRef([]);
+  const lockTokenRef = useRef(`lock_${Math.random().toString(36).slice(2, 10)}`);
+
+  useEffect(() => {
+    selectedSeatsRef.current = selectedSeats;
+  }, [selectedSeats]);
 
   const clientUserId = useMemo(
-    () => user?.id || user?._id || `guest-${Math.random().toString(36).slice(2, 8)}`, [user] );  useEffect(() => { api.get(`/shows/${showId}`).then((res) => setShow(res.data));
+    () => user?.id || user?._id || `guest-${Math.random().toString(36).slice(2, 8)}`,
+    [user]
+  );
 
-    const socket = io(API_BASE_URL);
+  const syncLockWithBackend = async (seatsToLock) => {
+    if (!showId || !user || seatsToLock.length === 0) return;
+    const { data } = await api.post("/payments/lock-seats", {
+      showId,
+      seats: seatsToLock,
+      lockToken: lockTokenRef.current,
+    });
+    if (data?.lockedSeats) {
+      setShow((prev) => (prev ? { ...prev, lockedSeats: data.lockedSeats } : prev));
+    }
+    if (typeof data?.ttlSeconds === "number" && data.ttlSeconds > 0) {
+      setHoldRemaining(Math.floor(data.ttlSeconds));
+    }
+  };
+
+  const releaseSeatsOnBackend = async (seatsToRelease, reason = "") => {
+    if (!showId || !seatsToRelease || seatsToRelease.length === 0) return;
+    try {
+      const { data } = await api.post("/payments/release-seats", {
+        showId,
+        seats: seatsToRelease,
+        lockToken: lockTokenRef.current,
+      });
+      if (data?.lockedSeats) {
+        setShow((prev) => (prev ? { ...prev, lockedSeats: data.lockedSeats } : prev));
+      }
+      if (reason) setError(reason);
+    } catch {
+      // Ignore cleanup errors if locks already expired or seats were booked
+    }
+  };
+
+  useEffect(() => {
+    const ticker = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(ticker);
+  }, []);
+
+  useEffect(() => {
+    api.get(`/shows/${showId}`).then((res) => setShow(res.data));
+
+    const socketBase = String(API_BASE_URL || "http://localhost:5000").replace(/\/api\/?$/, "");
+    const socket = io(socketBase);
     socketRef.current = socket;
+
     socket.emit("join_show", showId);
     socket.on("seats_updated", (payload) => {
-      if (payload.showId === showId) {
+      if (String(payload.showId) === String(showId)) {
         setShow((prev) =>
           prev
-            ? { ...prev, bookedSeats: payload.bookedSeats, lockedSeats: payload.lockedSeats }
+            ? {
+                ...prev,
+                bookedSeats: payload.bookedSeats,
+                lockedSeats: payload.lockedSeats,
+                releasedSeats: payload.releasedSeats ?? prev.releasedSeats,
+              }
             : prev
         );
       }
     });
 
     return () => {
+      const held = selectedSeatsRef.current;
+      if (held.length > 0 && user) {
+        api
+          .post("/payments/release-seats", {
+            showId,
+            seats: held,
+            lockToken: lockTokenRef.current,
+          })
+          .catch(() => {});
+      }
       socket.emit("leave_show", showId);
       socket.disconnect();
     };
-  }, [showId]);
+  }, [showId, user]);
 
   // 5-Minute Live Seat Hold Countdown
   useEffect(() => {
@@ -75,46 +142,55 @@ const SeatSelection = () => {
       setHoldRemaining(0);
       return;
     }
-    setHoldRemaining(HOLD_SECONDS);
+    setHoldRemaining((prev) => (prev > 0 ? prev : HOLD_SECONDS));
     const interval = setInterval(() => {
       setHoldRemaining((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
+          const expiredSeats = [...selectedSeatsRef.current];
           setSelectedSeats([]);
-          socketRef.current?.emit("lock_seats", { showId, seats: [], userId: clientUserId });
-          setError("Your 5-minute seat hold expired. Please re-select your seats.");
+          releaseSeatsOnBackend(
+            expiredSeats,
+            "Your 5-minute seat hold expired. Please re-select your seats."
+          );
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [selectedSeats.length, showId, clientUserId]);
+  }, [selectedSeats.length, showId]);
 
   useEffect(() => {
     if (aiSeatCommand && aiSeatCommand.showId === showId && show) {
       const validSeats = aiSeatCommand.seats.filter((s) => !show.bookedSeats.includes(s));
       setSelectedSeats(validSeats);
-      socketRef.current?.emit("lock_seats", {
-        showId,
-        seats: validSeats,
-        userId: clientUserId,
-      });
+      if (validSeats.length > 0) {
+        syncLockWithBackend(validSeats).catch(() => {});
+      }
       clearAiSeatCommand();
     }
-  }, [aiSeatCommand, showId, show, clientUserId, clearAiSeatCommand]);
+  }, [aiSeatCommand, showId, show, clearAiSeatCommand]);
 
-  const toggleSeat = (seatId) => {
+  const toggleSeat = async (seatId) => {
     setError("");
-    const next = selectedSeats.includes(seatId)
+    const exists = selectedSeats.includes(seatId);
+    const next = exists
       ? selectedSeats.filter((s) => s !== seatId)
       : [...selectedSeats, seatId];
+
     setSelectedSeats(next);
-    socketRef.current?.emit("lock_seats", {
-      showId,
-      seats: next,
-      userId: clientUserId,
-    });
+
+    try {
+      if (exists) {
+        await releaseSeatsOnBackend([seatId]);
+      } else if (user) {
+        await syncLockWithBackend(next);
+      }
+    } catch (err) {
+      setSelectedSeats(selectedSeats);
+      setError(err.response?.data?.message || "Could not lock selected seat.");
+    }
   };
 
   if (!show) return <div className="p-12 text-center text-slate-400">Loading seat layout...</div>;
@@ -123,7 +199,12 @@ const SeatSelection = () => {
   const bookedSet = new Set(show.bookedSeats || []);
   const lockedByOthers = new Set(
     (show.lockedSeats || [])
-      .filter((l) => l.userId !== clientUserId && new Date(l.expiresAt) > new Date())
+      .filter(
+        (l) =>
+          String(l.userId) !== String(clientUserId) &&
+          l.lockToken !== lockTokenRef.current &&
+          new Date(l.expiresAt).getTime() > nowTick
+      )
       .map((l) => l.seatId)
   );
 
@@ -168,7 +249,7 @@ const SeatSelection = () => {
       amount: orderData.amountPaise || orderData.totalAmount * 100,
       currency: orderData.currency || "INR",
       name: "iMovies Pro",
-      description: `${orderData.movieTitle} •${orderData.seats.join(", ")}`,
+      description: `${orderData.movieTitle} • ${orderData.seats.join(", ")}`,
       order_id: orderData.razorpayOrderId,
       prefill: {
         name: user?.username || "",
@@ -187,23 +268,45 @@ const SeatSelection = () => {
             totalAmount: orderData.totalAmount,
             promoCode: orderData.promoCode,
             paymentMethod: "RAZORPAY",
+            lockToken: lockTokenRef.current,
             razorpay_order_id: response.razorpay_order_id,
             razorpay_payment_id: response.razorpay_payment_id,
             razorpay_signature: response.razorpay_signature,
           });
+          setSelectedSeats([]);
           navigate("/bookings", { state: { newBooking: verified.booking } });
         } catch (verifyErr) {
-          setError(verifyErr.response?.data?.message || "Payment verification failed");
+          const seatsHeld = [...orderData.seats];
+          setSelectedSeats([]);
+          await releaseSeatsOnBackend(
+            seatsHeld,
+            verifyErr.response?.data?.message ||
+              "Payment verification failed. Held seats have been released."
+          );
         }
       },
       modal: {
-        ondismiss: () => {
-          setError("Razorpay payment cancelled.");
+        ondismiss: async () => {
+          const seatsHeld = [...orderData.seats];
+          setSelectedSeats([]);
+          await releaseSeatsOnBackend(
+            seatsHeld,
+            "Razorpay payment cancelled — held seats released."
+          );
         },
       },
     };
 
     const rzp = new window.Razorpay(rzpOptions);
+    rzp.on("payment.failed", async (paymentFailure) => {
+      const seatsHeld = [...orderData.seats];
+      setSelectedSeats([]);
+      await releaseSeatsOnBackend(
+        seatsHeld,
+        paymentFailure?.error?.description ||
+          "Payment failed — held seats released automatically."
+      );
+    });
     rzp.open();
   };
 
@@ -217,16 +320,19 @@ const SeatSelection = () => {
     setError("");
     setCreatingOrder(true);
     try {
+      await syncLockWithBackend(selectedSeats);
+
       const { data } = await api.post("/payments/create-order", {
         showId,
         seats: selectedSeats,
         promoCode: code,
+        lockToken: lockTokenRef.current,
       });
       const orderData = data.order || data;
       if (orderData.razorpayOrderId && orderData.razorpayKeyId) {
         await openRazorpayCheckout(orderData);
       } else {
-        setPaymentOrder(orderData);
+        setPaymentOrder({ ...orderData, lockToken: lockTokenRef.current });
       }
     } catch (err) {
       setError(err.response?.data?.message || "Could not initialize payment order");
@@ -398,16 +504,51 @@ const SeatSelection = () => {
             {creatingOrder
               ? "Opening Razorpay Checkout..."
               : user
-              ? `Pay with Razorpay ₹${total}` : "Sign In to Book"} </button>  <p className="mt-2.5 text-center text-[11px] text-slate-500"> Powered by Razorpay Checkout (UPI, Cards, Net Banking, Wallets) </p> </div> </div>  {/* Mobile Sticky Bottom Checkout Bar */} {selectedSeats.length > 0 && ( <div className="fixed bottom-14 left-0 right-0 z-30 flex items-center justify-between border-t border-slate-800 bg-[#0b101d]/95 px-4 py-3 backdrop-blur-md lg:hidden"> <div> <p className="text-xs text-slate-400"> {selectedSeats.length} Seat(s):{" "} <strong className="text-emerald-400">{selectedSeats.join(", ")}</strong> </p> <p className="text-base font-black text-white">₹{total}</p> </div> <button onClick={handleProceedToPayment} disabled={creatingOrder} className="flex items-center gap-1.5 rounded-xl bg-red-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-600/30" > <Sparkles className="h-3.5 w-3.5" /> {creatingOrder ? "Opening..." : `Pay ₹${total}`}
+              ? `Pay with Razorpay ₹${total}`
+              : "Sign In to Book"}
+          </button>
+
+          <p className="mt-2.5 text-center text-[11px] text-slate-500">
+            Powered by Razorpay Checkout (UPI, Cards, Net Banking, Wallets)
+          </p>
+        </div>
+      </div>
+
+      {/* Mobile Sticky Bottom Checkout Bar */}
+      {selectedSeats.length > 0 && (
+        <div className="fixed bottom-14 left-0 right-0 z-30 flex items-center justify-between border-t border-slate-800 bg-[#0b101d]/95 px-4 py-3 backdrop-blur-md lg:hidden">
+          <div>
+            <p className="text-xs text-slate-400">
+              {selectedSeats.length} Seat(s):{" "}
+              <strong className="text-emerald-400">{selectedSeats.join(", ")}</strong>
+            </p>
+            <p className="text-base font-black text-white">₹{total}</p>
+          </div>
+          <button
+            onClick={handleProceedToPayment}
+            disabled={creatingOrder}
+            className="flex items-center gap-1.5 rounded-xl bg-red-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-600/30"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {creatingOrder ? "Opening..." : `Pay ₹${total}`}
           </button>
         </div>
       )}
 
       <PaymentGatewayModal
         order={paymentOrder}
-        onClose={() => setPaymentOrder(null)}
+        onClose={async () => {
+          const seatsHeld = paymentOrder?.seats || [...selectedSeats];
+          setPaymentOrder(null);
+          setSelectedSeats([]);
+          await releaseSeatsOnBackend(
+            seatsHeld,
+            "Payment cancelled — held seats released."
+          );
+        }}
         onSuccess={(confirmedBooking) => {
           setPaymentOrder(null);
+          setSelectedSeats([]);
           navigate("/bookings", { state: { newBooking: confirmedBooking } });
         }}
       />

@@ -1,3 +1,4 @@
+const { sendBookingConfirmation } = require("../utils/sendBookingConfirmation");
 const crypto = require("crypto");
 const https = require("https");
 const Show = require("../models/Show");
@@ -6,6 +7,34 @@ const { upgradeRefundIfRebooked } = require("./bookingController");
 
 const CONVENIENCE_FEE_PER_SEAT = 25;
 const GST_RATE = 0.18;
+const LOCK_TTL_MS = 5 * 60 * 1000; // 5-minute temporary seat hold
+
+const emitSeatsUpdated = (io, show) => {
+  if (!io || !show) return;
+  io.to(`show:${show._id}`).emit("seats_updated", {
+    showId: String(show._id),
+    bookedSeats: show.bookedSeats || [],
+    lockedSeats: show.lockedSeats || [],
+    releasedSeats: show.releasedSeats || [],
+  });
+};
+
+const pruneExpiredLocks = async (showId, io) => {
+  const now = new Date();
+  const show = await Show.findById(showId).populate("movie").populate("theatre");
+  if (!show) return null;
+
+  const prevCount = (show.lockedSeats || []).length;
+  show.lockedSeats = (show.lockedSeats || []).filter(
+    (lock) => new Date(lock.expiresAt) > now
+  );
+
+  if (show.lockedSeats.length !== prevCount) {
+    await show.save();
+    emitSeatsUpdated(io, show);
+  }
+  return show;
+};
 
 const getSeatPrice = (seatId, theatre) => {
   if (!theatre) return 200;
@@ -116,23 +145,141 @@ const isValidRazorpaySignature = ({
   return crypto.timingSafeEqual(expectedBuf, actualBuf);
 };
 
+// POST /api/payments/lock-seats (or /api/payments/shows/:showId/lock-seats)
+const lockSeats = async (req, res) => {
+  try {
+    const io = req.app.get("io");
+    const showId = req.params.showId || req.body.showId;
+    const { seats = [], lockToken = "" } = req.body;
+
+    if (!showId || !Array.isArray(seats) || seats.length === 0) {
+      return res.status(400).json({ message: "showId and at least one seat are required." });
+    }
+
+    const show = await pruneExpiredLocks(showId, io);
+    if (!show) return res.status(404).json({ message: "Showtime not found." });
+
+    const requesterId = String(req.user._id);
+    const bookedSet = new Set((show.bookedSeats || []).map(String));
+    const activeLockMap = new Map((show.lockedSeats || []).map((l) => [String(l.seatId), l]));
+
+    for (const rawSeat of seats) {
+      const seatId = String(rawSeat);
+      if (bookedSet.has(seatId)) {
+        return res.status(409).json({ message: `Seat ${seatId} is already booked.` });
+      }
+      const existing = activeLockMap.get(seatId);
+      if (existing) {
+        const sameOwner =
+          String(existing.userId) === requesterId ||
+          (lockToken && existing.lockToken === lockToken);
+        if (!sameOwner) {
+          return res
+            .status(409)
+            .json({ message: `Seat ${seatId} is temporarily locked by another user.` });
+        }
+      }
+    }
+
+    const expiresAt = new Date(Date.now() + LOCK_TTL_MS);
+    const seatSet = new Set(seats.map(String));
+    const remainingLocks = (show.lockedSeats || []).filter(
+      (l) => !seatSet.has(String(l.seatId))
+    );
+    const newLocks = Array.from(seatSet).map((seatId) => ({
+      seatId,
+      userId: requesterId,
+      lockToken,
+      expiresAt,
+    }));
+
+    show.lockedSeats = [...remainingLocks, ...newLocks];
+    await show.save();
+    emitSeatsUpdated(io, show);
+
+    setTimeout(() => {
+      pruneExpiredLocks(show._id, io).catch(() => {});
+    }, LOCK_TTL_MS + 500);
+
+    return res.json({
+      lockedSeats: show.lockedSeats,
+      expiresAt,
+      ttlSeconds: LOCK_TTL_MS / 1000,
+    });
+  } catch (err) {
+    console.error("lockSeats error:", err);
+    return res.status(500).json({ message: err.message || "Failed to lock seats." });
+  }
+};
+
+// POST /api/payments/release-seats (auto-release on payment failure / cancel / deselect)
+const releaseSeats = async (req, res) => {
+  try {
+    const io = req.app.get("io");
+    const showId = req.params.showId || req.body.showId;
+    const { seats, lockToken = "" } = req.body;
+
+    if (!showId) return res.status(400).json({ message: "showId is required." });
+
+    const show = await Show.findById(showId);
+    if (!show) return res.status(404).json({ message: "Showtime not found." });
+
+    const requesterId = String(req.user._id);
+    const releaseSet = Array.isArray(seats) && seats.length > 0 ? new Set(seats.map(String)) : null;
+
+    show.lockedSeats = (show.lockedSeats || []).filter((lock) => {
+      const ownsLock =
+        String(lock.userId) === requesterId ||
+        (lockToken && lock.lockToken === lockToken);
+      if (!ownsLock) return true;
+      if (releaseSet) return !releaseSet.has(String(lock.seatId));
+      return false;
+    });
+
+    await show.save();
+    emitSeatsUpdated(io, show);
+
+    return res.json({
+      message: "Held seats released.",
+      lockedSeats: show.lockedSeats,
+    });
+  } catch (err) {
+    console.error("releaseSeats error:", err);
+    return res.status(500).json({ message: err.message || "Failed to release seats." });
+  }
+};
+
 const createPaymentOrder = async (req, res) => {
   try {
-    const { showId, seats, promoCode } = req.body;
+    const io = req.app.get("io");
+    const { showId, seats, promoCode, lockToken = "" } = req.body;
 
     if (!showId || !Array.isArray(seats) || seats.length === 0) {
       return res.status(400).json({ message: "Show ID and at least one seat are required." });
     }
 
-    const show = await Show.findById(showId).populate("movie").populate("theatre");
+    const show = await pruneExpiredLocks(showId, io);
     if (!show) {
       return res.status(404).json({ message: "Showtime not found." });
     }
 
-    const bookedSet = new Set((show.bookedSeats || []).map((s) => String(s)));
-    const conflict = seats.find((seat) => bookedSet.has(String(seat)));
-    if (conflict) {
-      return res.status(409).json({ message: `Seat ${conflict} is already booked.` });
+    const requesterId = String(req.user._id);
+    const bookedSet = new Set((show.bookedSeats || []).map(String));
+    const activeLockMap = new Map((show.lockedSeats || []).map((l) => [String(l.seatId), l]));
+
+    for (const rawSeat of seats) {
+      const seat = String(rawSeat);
+      if (bookedSet.has(seat)) {
+        return res.status(409).json({ message: `Seat ${seat} is already booked.` });
+      }
+      const existingLock = activeLockMap.get(seat);
+      if (
+        existingLock &&
+        String(existingLock.userId) !== requesterId &&
+        (!lockToken || existingLock.lockToken !== lockToken)
+      ) {
+        return res.status(409).json({ message: `Seat ${seat} is locked by another user.` });
+      }
     }
 
     const pricing = calculateBreakdown(seats, show.theatre, promoCode);
@@ -151,7 +298,7 @@ const createPaymentOrder = async (req, res) => {
         notes: {
           showId: String(show._id),
           seats: seats.join(","),
-          userId: String(req.user._id),
+          userId: requesterId,
         },
         keyId,
         keySecret,
@@ -190,6 +337,7 @@ const createPaymentOrder = async (req, res) => {
 
 const verifyPayment = async (req, res) => {
   try {
+    const io = req.app.get("io");
     const {
       orderId,
       showId,
@@ -197,6 +345,7 @@ const verifyPayment = async (req, res) => {
       totalAmount,
       promoCode,
       paymentMethod,
+      lockToken = "",
       razorpay_order_id,
       razorpay_payment_id,
       razorpay_signature,
@@ -219,18 +368,31 @@ const verifyPayment = async (req, res) => {
       }
     }
 
-    const show = await Show.findById(showId).populate("movie").populate("theatre");
+    const show = await pruneExpiredLocks(showId, io);
     if (!show) {
       return res.status(404).json({ message: "Showtime not found." });
     }
 
-    const existingBooked = new Set((show.bookedSeats || []).map((s) => String(s)));
-    const alreadyTaken = seats.find((seat) => existingBooked.has(String(seat)));
-    if (alreadyTaken) {
-      return res.status(409).json({ message: `Seat ${alreadyTaken} was just booked by another user.` });
+    const requesterId = String(req.user._id);
+    const existingBooked = new Set((show.bookedSeats || []).map(String));
+    const activeLockMap = new Map((show.lockedSeats || []).map((l) => [String(l.seatId), l]));
+
+    for (const rawSeat of seats) {
+      const seat = String(rawSeat);
+      if (existingBooked.has(seat)) {
+        return res.status(409).json({ message: `Seat ${seat} was just booked by another user.` });
+      }
+      const lock = activeLockMap.get(seat);
+      if (
+        lock &&
+        String(lock.userId) !== requesterId &&
+        (!lockToken || lock.lockToken !== lockToken)
+      ) {
+        return res.status(409).json({ message: `Seat ${seat} is currently held by another user.` });
+      }
     }
 
-    // Atomic seat lock: guarantees only one concurrent request claims these seats
+    // Atomic seat claim: prevents double-booking under simultaneous payments
     const updatedShow = await Show.findOneAndUpdate(
       {
         _id: showId,
@@ -280,16 +442,13 @@ const verifyPayment = async (req, res) => {
       status: "CONFIRMED",
     });
 
-    const io = req.app.get("io");
     await upgradeRefundIfRebooked(updatedShow, seats, io);
-
-    if (io) {
-      io.to(`show:${show._id}`).emit("seats_updated", {
-        showId: String(show._id),
-        bookedSeats: updatedShow.bookedSeats,
-        lockedSeats: updatedShow.lockedSeats || [],
-      });
-    }
+    await sendBookingConfirmation({
+      booking,
+      user: req.user,
+      io,
+    });
+    emitSeatsUpdated(io, updatedShow);
 
     return res.status(201).json({
       message: "Payment verified and booking confirmed.",
@@ -303,4 +462,9 @@ const verifyPayment = async (req, res) => {
   }
 };
 
-module.exports = { createPaymentOrder, verifyPayment };
+module.exports = {
+  lockSeats,
+  releaseSeats,
+  createPaymentOrder,
+  verifyPayment,
+};
