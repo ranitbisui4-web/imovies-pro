@@ -33,6 +33,17 @@ const loadRazorpayScript = () =>
     document.body.appendChild(script);
   });
 
+const isShowExpired = (show) => {
+  const dateStr = show?.showdate || "";
+  const timeStr = show?.effectiveStartTime || show?.showtime || "";
+  if (!dateStr || !timeStr) return false;
+  const delayMins = show?.effectiveStartTime ? 0 : (Number(show?.delayMinutes) || 0);
+  const base = new Date(`${dateStr}T${timeStr}:00`);
+  if (Number.isNaN(base.getTime())) return false;
+  const effectiveStart = new Date(base.getTime() + delayMins * 60 * 1000);
+  return Date.now() > effectiveStart.getTime();
+};
+
 const SeatSelection = () => {
   const { showId } = useParams();
   const navigate = useNavigate();
@@ -207,6 +218,7 @@ const SeatSelection = () => {
   }
 
   const { theatre, movie } = show;
+  const showExpired = isShowExpired(show);
   const bookedSet = new Set(show.bookedSeats || []);
   const lockedByOthers = new Set(
     (show.lockedSeats || [])

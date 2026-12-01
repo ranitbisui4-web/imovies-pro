@@ -3,6 +3,17 @@ import { Link, useParams } from "react-router-dom";
 import { MapPin, Calendar, Clock, Popcorn, ShieldCheck } from "lucide-react";
 import api from "../services/api";
 
+const isShowExpired = (show) => {
+  const dateStr = show?.showdate || "";
+  const timeStr = show?.effectiveStartTime || show?.showtime || "";
+  if (!dateStr || !timeStr) return false;
+  const delayMins = show?.effectiveStartTime ? 0 : (Number(show?.delayMinutes) || 0);
+  const base = new Date(`${dateStr}T${timeStr}:00`);
+  if (Number.isNaN(base.getTime())) return false;
+  const effectiveStart = new Date(base.getTime() + delayMins * 60 * 1000);
+  return Date.now() > effectiveStart.getTime();
+};
+
 const MovieShows = () => {
   const { movieId } = useParams();
   const [shows, setShows] = useState([]);
@@ -124,7 +135,7 @@ const MovieShows = () => {
                       to={`/seats/${show._id}`}
                       className="flex flex-col rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-3 transition hover:border-red-500 hover:bg-red-600/10"
                     >
-                      <span className="flex items-center gap-1.5 text-sm font-bold text-white">
+                      <span className={expired ? "flex flex-col items-start rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3 text-left opacity-55 cursor-not-allowed" : "flex items-center gap-1.5 text-sm font-bold text-white"}>
                         <Clock className="h-3.5 w-3.5 text-red-400" />
                         {show.effectiveStartTime || show.showtime}
                         {show.delayMinutes > 0 && (
@@ -137,7 +148,7 @@ const MovieShows = () => {
                         <Calendar className="h-3 w-3" /> {show.showdate} • {show.screenName}
                       </span>
                       <span className="mt-1 text-[11px] font-medium text-emerald-400">
-                        {available} seats left
+                        {expired ? "Showtime Passed" : `${available} seats left`}
                       </span>
                     </Link>
                   );

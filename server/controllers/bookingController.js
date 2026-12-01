@@ -71,6 +71,11 @@ exports.createBooking = async (req, res) => {
 
     const show = await Show.findById(showId).populate("movie").populate("theatre");
     if (!show) return res.status(404).json({ message: "Show not found" });
+    if (Date.now() > getShowStartDateTime(show).getTime()) {
+      return res.status(400).json({
+        message: "This showtime has already passed and booking is closed.",
+      });
+    }
 
     // Atomic seat lock to prevent double booking
     const updatedShow = await Show.findOneAndUpdate(

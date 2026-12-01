@@ -8,6 +8,16 @@ const { upgradeRefundIfRebooked } = require("./bookingController");
 const CONVENIENCE_FEE_PER_SEAT = 25;
 const GST_RATE = 0.18;
 const LOCK_TTL_MS = 5 * 60 * 1000; // 5-minute temporary seat hold
+const isShowExpired = (show) => {
+  const dateStr = show?.showdate || "";
+  const timeStr = show?.showtime || "";
+  if (!dateStr || !timeStr) return false;
+  const delayMins = Number(show?.delayMinutes) || 0;
+  const base = new Date(`${dateStr}T${timeStr}:00`);
+  if (Number.isNaN(base.getTime())) return false;
+  const effectiveStart = new Date(base.getTime() + delayMins * 60 * 1000);
+  return Date.now() > effectiveStart.getTime();
+};
 
 const emitSeatsUpdated = (io, show) => {
   if (!io || !show) return;
@@ -158,6 +168,11 @@ const lockSeats = async (req, res) => {
 
     const show = await pruneExpiredLocks(showId, io);
     if (!show) return res.status(404).json({ message: "Showtime not found." });
+    if (isShowExpired(show)) {
+      return res.status(400).json({
+        message: "This showtime has already passed and booking is closed.",
+      });
+    }
 
     const requesterId = String(req.user._id);
     const bookedSet = new Set((show.bookedSeats || []).map(String));
