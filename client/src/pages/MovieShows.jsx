@@ -128,11 +128,16 @@ const MovieShows = () => {
                     (theatre?.middleSeatCount || 30) +
                     (theatre?.lowerSeatCount || 20);
                   const available = Math.max(0, totalSeats - (show.bookedSeats?.length || 0));
+                  const expired = isShowExpired(show);
 
                   return (
                     <Link
                       key={show._id}
                       to={`/seats/${show._id}`}
+                      aria-disabled={expired}
+                      onClick={(e) => {
+                        if (expired) e.preventDefault();
+                      }}
                       className="flex flex-col rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-3 transition hover:border-red-500 hover:bg-red-600/10"
                     >
                       <span className={expired ? "flex flex-col items-start rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3 text-left opacity-55 cursor-not-allowed" : "flex items-center gap-1.5 text-sm font-bold text-white"}>
