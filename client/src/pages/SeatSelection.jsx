@@ -14,6 +14,7 @@ const HOLD_SECONDS = 300; // 5-minute TTL lock
 
 const loadRazorpayScript = () =>
   new Promise((resolve) => {
+    const expired = showExpired;
     if (window.Razorpay) {
       resolve(true);
       return;
@@ -105,6 +106,7 @@ const SeatSelection = () => {
   };
 
   useEffect(() => {
+    const expired = showExpired;
     const ticker = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(ticker);
   }, []);
