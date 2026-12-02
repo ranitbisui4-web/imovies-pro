@@ -29,7 +29,13 @@ const MyBookings = () => {
   const loadBookings = () => {
     api
       .get("/bookings/my")
-      .then((res) => setBookings(res.data))
+      .then((res) => setBookings(Array.isArray(res.data) ? res.data : []))
+      .catch((err) => {
+        setBannerMsg({
+          type: "error",
+          text: err.response?.data?.message || "Failed to load your bookings.",
+        });
+      })
       .finally(() => setLoading(false));
   };
 

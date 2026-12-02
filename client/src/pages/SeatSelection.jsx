@@ -14,7 +14,6 @@ const HOLD_SECONDS = 300; // 5-minute TTL lock
 
 const loadRazorpayScript = () =>
   new Promise((resolve) => {
-    const expired = showExpired;
     if (window.Razorpay) {
       resolve(true);
       return;
@@ -57,6 +56,7 @@ const SeatSelection = () => {
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [paymentOrder, setPaymentOrder] = useState(null);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [holdRemaining, setHoldRemaining] = useState(0);
   const [nowTick, setNowTick] = useState(Date.now());
 
@@ -106,16 +106,24 @@ const SeatSelection = () => {
   };
 
   useEffect(() => {
-    const expired = showExpired;
     const ticker = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(ticker);
   }, []);
 
   useEffect(() => {
-    api.get(`/shows/${showId}`).then((res) => setShow(res.data));
+    setLoadError("");
+    api
+      .get(`/shows/${showId}`)
+      .then((res) => setShow(res.data))
+      .catch((err) => {
+        setLoadError(err.response?.data?.message || "Failed to load showtime details.");
+      });
 
     const socketBase = String(API_BASE_URL || "http://localhost:5000").replace(/\/api\/?$/, "");
-    const socket = io(socketBase);
+    const token = localStorage.getItem("imovies_token");
+    const socket = io(socketBase, {
+      auth: token ? { token } : undefined,
+    });
     socketRef.current = socket;
 
     socket.emit("join_show", showId);
@@ -177,16 +185,27 @@ const SeatSelection = () => {
 
   useEffect(() => {
     if (aiSeatCommand && aiSeatCommand.showId === showId && show) {
-      const validSeats = aiSeatCommand.seats.filter((s) => !show.bookedSeats.includes(s));
+      if (isShowExpired(show)) {
+        setError("This showtime has already passed and booking is closed.");
+        clearAiSeatCommand();
+        return;
+      }
+      const validSeats = (aiSeatCommand.seats || []).filter(
+        (s) => !(show.bookedSeats || []).includes(s)
+      );
       setSelectedSeats(validSeats);
-      if (validSeats.length > 0) {
+      if (validSeats.length > 0 && user) {
         syncLockWithBackend(validSeats).catch(() => {});
       }
       clearAiSeatCommand();
     }
-  }, [aiSeatCommand, showId, show, clearAiSeatCommand]);
+  }, [aiSeatCommand, showId, show, user, clearAiSeatCommand]);
 
   const toggleSeat = async (seatId) => {
+    if (show && isShowExpired(show)) {
+      setError("This showtime has already passed and booking is closed.");
+      return;
+    }
     setError("");
     const exists = selectedSeats.includes(seatId);
     const next = exists
@@ -207,6 +226,23 @@ const SeatSelection = () => {
     }
   };
 
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
+        <div className="rounded-3xl border border-red-500/30 bg-[#111827] p-8">
+          <p className="text-base font-bold text-red-400">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => navigate("/")}
+            className="mt-4 rounded-xl bg-red-600 px-5 py-2 text-xs font-bold text-white hover:bg-red-700"
+          >
+            Back to Home
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!show) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-8">
@@ -219,7 +255,8 @@ const SeatSelection = () => {
     );
   }
 
-  const { theatre, movie } = show;
+  const theatre = show.theatre || {};
+  const movie = show.movie || { movieName: "Movie" };
   const showExpired = isShowExpired(show, nowTick);
   const expired = showExpired;
   const bookedSet = new Set(show.bookedSeats || []);
@@ -235,15 +272,30 @@ const SeatSelection = () => {
   );
 
   const sections = [
-    { label: "Balcony", prefix: "B", count: theatre.balconySeatCount, price: theatre.balconySeatPrice },
-    { label: "Middle", prefix: "M", count: theatre.middleSeatCount, price: theatre.middleSeatPrice },
-    { label: "Lower", prefix: "L", count: theatre.lowerSeatCount, price: theatre.lowerSeatPrice },
+    {
+      label: "Balcony",
+      prefix: "B",
+      count: Number(theatre.balconySeatCount) || 20,
+      price: Number(theatre.balconySeatPrice) || 280,
+    },
+    {
+      label: "Middle",
+      prefix: "M",
+      count: Number(theatre.middleSeatCount) || 30,
+      price: Number(theatre.middleSeatPrice) || 190,
+    },
+    {
+      label: "Lower",
+      prefix: "L",
+      count: Number(theatre.lowerSeatCount) || 20,
+      price: Number(theatre.lowerSeatPrice) || 130,
+    },
   ];
 
   const subtotal = selectedSeats.reduce((sum, s) => {
-    if (s.startsWith("B")) return sum + theatre.balconySeatPrice;
-    if (s.startsWith("M")) return sum + theatre.middleSeatPrice;
-    return sum + theatre.lowerSeatPrice;
+    if (s.startsWith("B")) return sum + (Number(theatre.balconySeatPrice) || 280);
+    if (s.startsWith("M")) return sum + (Number(theatre.middleSeatPrice) || 190);
+    return sum + (Number(theatre.lowerSeatPrice) || 130);
   }, 0);
 
   const convenienceFee = selectedSeats.length * CONVENIENCE_FEE_PER_SEAT;
@@ -252,6 +304,8 @@ const SeatSelection = () => {
   const discount =
     code === "IMOVIES20"
       ? Math.round(subtotal * 0.2)
+      : code === "IMOVIES10"
+      ? Math.round(subtotal * 0.1)
       : code === "FIRST50"
       ? Math.min(50, subtotal)
       : 0;
@@ -337,6 +391,10 @@ const SeatSelection = () => {
   };
 
   const handleProceedToPayment = async () => {
+    if (expired) {
+      setError("This showtime has already passed and booking is closed.");
+      return;
+    }
     if (!user) {
       navigate("/login");
       return;
@@ -413,6 +471,12 @@ const SeatSelection = () => {
         </div>
       </motion.div>
 
+      {expired && (
+        <div className="mb-5 rounded-2xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs font-semibold text-red-300">
+          This showtime has already passed. Seat selection and booking are closed.
+        </div>
+      )}
+
       <div className="grid gap-8 lg:grid-cols-[1fr,360px]">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
@@ -457,10 +521,10 @@ const SeatSelection = () => {
                       <motion.button
                         key={seatId}
                         type="button"
-                        disabled={isBooked || isLocked}
+                        disabled={expired || isBooked || isLocked}
                         onClick={() => toggleSeat(seatId)}
-                        whileHover={!isBooked && !isLocked ? { scale: 1.07 } : undefined}
-                        whileTap={!isBooked && !isLocked ? { scale: 0.93 } : undefined}
+                        whileHover={!expired && !isBooked && !isLocked ? { scale: 1.07 } : undefined}
+                        whileTap={!expired && !isBooked && !isLocked ? { scale: 0.93 } : undefined}
                         animate={isSelected ? { scale: 1.04 } : { scale: 1 }}
                         transition={{ type: "spring", stiffness: 450, damping: 26 }}
                         className={`rounded-lg py-2 text-xs font-bold transition-colors ${
@@ -600,14 +664,16 @@ const SeatSelection = () => {
 
           <motion.button
             type="button"
-            whileHover={selectedSeats.length > 0 && !creatingOrder ? { scale: 1.01 } : undefined}
-            whileTap={selectedSeats.length > 0 && !creatingOrder ? { scale: 0.98 } : undefined}
+            whileHover={!expired && selectedSeats.length > 0 && !creatingOrder ? { scale: 1.01 } : undefined}
+            whileTap={!expired && selectedSeats.length > 0 && !creatingOrder ? { scale: 0.98 } : undefined}
             onClick={handleProceedToPayment}
-            disabled={selectedSeats.length === 0 || creatingOrder}
+            disabled={expired || selectedSeats.length === 0 || creatingOrder}
             className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-red-600/25 transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ShieldCheck className="h-4 w-4" />
-            {creatingOrder
+            {expired
+              ? "Showtime Passed"
+              : creatingOrder
               ? "Opening Razorpay Checkout..."
               : user
               ? `Pay with Razorpay ₹${total}`
@@ -640,13 +706,13 @@ const SeatSelection = () => {
             </div>
             <motion.button
               type="button"
-              whileTap={{ scale: 0.95 }}
+              whileTap={!expired ? { scale: 0.95 } : undefined}
               onClick={handleProceedToPayment}
-              disabled={creatingOrder}
-              className="flex items-center gap-1.5 rounded-xl bg-red-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-600/30"
+              disabled={expired || creatingOrder}
+              className="flex items-center gap-1.5 rounded-xl bg-red-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-600/30 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              {creatingOrder ? "Opening..." : `Pay ₹${total}`}
+              {expired ? "Passed" : creatingOrder ? "Opening..." : `Pay ₹${total}`}
             </motion.button>
           </motion.div>
         )}

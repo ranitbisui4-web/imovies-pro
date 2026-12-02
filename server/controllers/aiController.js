@@ -1,6 +1,17 @@
 const Movie = require("../models/Movie");
 const Show = require("../models/Show");
 
+const isShowExpired = (show) => {
+  const dateStr = show?.showdate || "";
+  const timeStr = show?.showtime || "";
+  if (!dateStr || !timeStr) return false;
+  const delayMins = Number(show?.delayMinutes) || 0;
+  const base = new Date(`${dateStr}T${timeStr}:00`);
+  if (Number.isNaN(base.getTime())) return false;
+  const effectiveStart = new Date(base.getTime() + delayMins * 60 * 1000);
+  return Date.now() > effectiveStart.getTime();
+};
+
 // Helper: pick available seats for a show given desired tier & count
 const pickAvailableSeats = (show, count = 2, tier = "B") => {
   const booked = new Set(show.bookedSeats || []);
@@ -74,10 +85,12 @@ const runFallbackAssistant = (message, movies, shows) => {
 
   // Booking intent
   if (/\b(book|seat|ticket|reserve|select)\b/.test(text) && matchedMovie) {
-    const movieShows = shows.filter((s) => s.movie && s.movie._id.toString() === matchedMovie._id.toString());
+    const movieShows = shows.filter(
+      (s) => s.movie && s.movie._id.toString() === matchedMovie._id.toString() && !isShowExpired(s)
+    );
     if (movieShows.length === 0) {
       return {
-        reply: `I found "${matchedMovie.movieName}", but there are no scheduled shows yet. Opening movie details instead.`,
+        reply: `I found "${matchedMovie.movieName}", but there are no upcoming shows available right now. Opening movie details instead.`,
         action: { type: "NAVIGATE", route: `/movie/${matchedMovie._id}` },
       };
     }
@@ -88,9 +101,10 @@ const runFallbackAssistant = (message, movies, shows) => {
     const tier = text.includes("balcony") ? "B" : text.includes("lower") ? "L" : "M";
     const seats = pickAvailableSeats(chosenShow, seatCount, tier);
     const tierLabel = tier === "B" ? "Balcony" : tier === "L" ? "Lower" : "Middle";
+    const theatreLabel = chosenShow.theatre?.theatreName || "Cinema Hall";
 
     return {
-      reply: `Done! Opened ${matchedMovie.movieName} at ${chosenShow.theatre.theatreName} (${chosenShow.showdate} • ${chosenShow.showtime}) and pre-selected ${seats.length} ${tierLabel} seat(s): ${seats.join(", ")}. Review and click Pay to confirm!`,
+      reply: `Done! Opened ${matchedMovie.movieName} at ${theatreLabel} (${chosenShow.showdate} • ${chosenShow.showtime}) and pre-selected ${seats.length} ${tierLabel} seat(s): ${seats.join(", ")}. Review and click Pay to confirm!`,
       action: {
         type: "AUTO_SELECT_SEATS",
         route: `/seats/${chosenShow._id}`,
@@ -168,7 +182,9 @@ exports.handleAICommand = async (req, res) => {
         rating: m.rating,
       }));
 
-      const showContext = shows.map((s) => ({
+      const showContext = shows
+        .filter((s) => !isShowExpired(s))
+        .map((s) => ({
         showId: s._id.toString(),
         movieId: s.movie?._id?.toString(),
         movieTitle: s.movie?.movieName,

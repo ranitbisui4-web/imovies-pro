@@ -2,6 +2,8 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const router = express.Router();
 const User = require("../models/User");
+const Favorite = require("../models/Favorite");
+const Notification = require("../models/Notification");
 const {
   register,
   login,
@@ -20,6 +22,25 @@ router.post("/login", login);
 router.post("/google", googleLogin);
 router.get("/profile", protect, getProfile);
 router.put("/profile", protect, updateProfile);
+
+// Delete own customer account
+router.delete("/profile", protect, async (req, res) => {
+  try {
+    if (req.user.role === "manager") {
+      return res.status(400).json({
+        message: "Head Manager accounts cannot be self-deleted.",
+      });
+    }
+    await Promise.all([
+      Favorite.deleteMany({ user: req.user._id }),
+      Notification.deleteMany({ recipientUser: req.user._id }),
+      User.findByIdAndDelete(req.user._id),
+    ]);
+    res.json({ message: "Account deleted successfully." });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
 
 // Change password while logged in (User, Admin, or Manager)
 router.put("/change-password", protect, async (req, res) => {
@@ -41,7 +62,7 @@ router.put("/change-password", protect, async (req, res) => {
   }
 });
 
-// Forgot Password (verify Email + Phone or Username)
+// Forgot Password (customer accounts: verify Email + Phone; privileged accounts must use Manager/logged-in change)
 router.post("/forgot-password", async (req, res) => {
   try {
     const { email, verificationKey, newPassword } = req.body;
@@ -54,14 +75,23 @@ router.post("/forgot-password", async (req, res) => {
     if (!user) {
       return res.status(404).json({ message: "No account found with that email." });
     }
+    if (user.role === "admin" || user.role === "manager") {
+      return res.status(403).json({
+        message: "Admin and Manager passwords cannot be reset here. Contact your Head Manager.",
+      });
+    }
 
     const key = String(verificationKey).trim().toLowerCase();
-    const matchesPhone = user.phone && String(user.phone).trim().toLowerCase() === key;
-    const matchesUsername = user.username && String(user.username).trim().toLowerCase() === key;
+    const matchesPhone = Boolean(user.phone && String(user.phone).trim().toLowerCase() === key);
+    const matchesUsername = Boolean(
+      !user.phone && user.username && String(user.username).trim().toLowerCase() === key
+    );
 
     if (!matchesPhone && !matchesUsername) {
       return res.status(400).json({
-        message: "Verification failed. Enter the exact phone number or username on your account.",
+        message: user.phone
+          ? "Verification failed. Enter the exact registered phone number on your account."
+          : "Verification failed. Enter the exact username on your account.",
       });
     }
 
@@ -73,7 +103,7 @@ router.post("/forgot-password", async (req, res) => {
   }
 });
 
-// Recover Forgotten Email ID using Phone or Username
+// Recover Forgotten Email ID using Phone or Username (customer accounts only)
 router.post("/recover-email", async (req, res) => {
   try {
     const { query } = req.body;
@@ -81,10 +111,12 @@ router.post("/recover-email", async (req, res) => {
     if (!val) {
       return res.status(400).json({ message: "Enter your registered phone number or username." });
     }
+    const escaped = val.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const user = await User.findOne({
+      role: "user",
       $or: [
         { phone: val },
-        { username: { $regex: `^${val.replace(/[.*+?^${}()\vert{}[\]\\]/g, "\\$&")}$`, $options: "i" } },
+        { username: { $regex: `^${escaped}$`, $options: "i" } },
       ],
     });
     if (!user) {
@@ -93,7 +125,6 @@ router.post("/recover-email", async (req, res) => {
     res.json({
       email: user.email,
       username: user.username,
-      role: user.role,
     });
   } catch (err) {
     res.status(500).json({ message: err.message });

@@ -20,12 +20,18 @@ const MovieShows = () => {
   const [movie, setMovie] = useState(null);
   const [selectedDate, setSelectedDate] = useState("All");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
+    setLoading(true);
+    setLoadError("");
     Promise.all([api.get(`/movies/${movieId}`), api.get(`/shows/movie/${movieId}`)])
       .then(([mRes, sRes]) => {
         setMovie(mRes.data);
-        setShows(sRes.data || []);
+        setShows(Array.isArray(sRes.data) ? sRes.data : []);
+      })
+      .catch((err) => {
+        setLoadError(err.response?.data?.message || "Failed to load movie showtimes.");
       })
       .finally(() => setLoading(false));
   }, [movieId]);
@@ -41,6 +47,19 @@ const MovieShows = () => {
   }, [shows, selectedDate]);
 
   if (loading) return <div className="p-12 text-center text-slate-400">Loading showtimes...</div>;
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16 text-center">
+        <p className="text-base font-bold text-red-400">{loadError}</p>
+        <Link
+          to="/"
+          className="mt-4 inline-block rounded-xl bg-red-600 px-5 py-2 text-xs font-bold text-white hover:bg-red-700"
+        >
+          Back to Home
+        </Link>
+      </div>
+    );
+  }
 
   const grouped = visibleShows.reduce((acc, s) => {
     const key = s.theatre?._id || "unknown";
@@ -138,9 +157,13 @@ const MovieShows = () => {
                       onClick={(e) => {
                         if (expired) e.preventDefault();
                       }}
-                      className="flex flex-col rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-3 transition hover:border-red-500 hover:bg-red-600/10"
+                      className={`flex flex-col rounded-xl border px-4 py-3 transition ${
+                        expired
+                          ? "cursor-not-allowed border-slate-800 bg-slate-900/40 opacity-55"
+                          : "border-slate-700 bg-slate-900/90 hover:border-red-500 hover:bg-red-600/10"
+                      }`}
                     >
-                      <span className={expired ? "flex flex-col items-start rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3 text-left opacity-55 cursor-not-allowed" : "flex items-center gap-1.5 text-sm font-bold text-white"}>
+                      <span className="flex items-center gap-1.5 text-sm font-bold text-white">
                         <Clock className="h-3.5 w-3.5 text-red-400" />
                         {show.effectiveStartTime || show.showtime}
                         {show.delayMinutes > 0 && (

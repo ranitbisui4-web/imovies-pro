@@ -42,7 +42,8 @@ router.post("/cities", protect, managerOnly, async (req, res) => {
     const name = String(req.body.name || "").trim();
     const state = String(req.body.state || "").trim();
     if (!name) return res.status(400).json({ message: "City name is required." });
-    const exists = await City.findOne({ name: { $regex: `^${name}$`, $options: "i" } });
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const exists = await City.findOne({ name: { $regex: `^${escaped}$`, $options: "i" } });
     if (exists) return res.status(400).json({ message: "City already exists." });
     const city = await City.create({ name, state });
     res.status(201).json(city);

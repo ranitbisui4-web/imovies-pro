@@ -1,13 +1,51 @@
 const { v4: uuidv4 } = require("uuid");
 const Booking = require("../models/Booking");
 const Show = require("../models/Show");
+const Theatre = require("../models/Theatre");
 const Notification = require("../models/Notification");
-const { sendBookingEmail } = require("../utils/mailer");
+const { sendBookingConfirmation } = require("../utils/sendBookingConfirmation");
+
+const escapeRegex = (val) => String(val || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const getAllowedTheatreNamesForAdmin = async (user) => {
+  const ids = (user.assignedTheatres || []).map((id) => id).filter(Boolean);
+  const queryOr = [];
+  if (ids.length > 0) queryOr.push({ _id: { $in: ids } });
+  if (user.theatreName && String(user.theatreName).trim()) {
+    queryOr.push({
+      theatreName: { $regex: `^${escapeRegex(String(user.theatreName).trim())}$`, $options: "i" },
+    });
+  }
+  if (queryOr.length === 0) return [];
+  const theatres = await Theatre.find({ $or: queryOr }).select("theatreName").lean();
+  return theatres.map((t) => t.theatreName).filter(Boolean);
+};
 
 const getSeatPrice = (seatId, theatre) => {
+  if (!theatre) return 200;
   if (seatId.startsWith("B")) return theatre.balconySeatPrice;
   if (seatId.startsWith("M")) return theatre.middleSeatPrice;
   return theatre.lowerSeatPrice;
+};
+
+const validateSeatsForTheatre = (seats, theatre) => {
+  const uniqueSeats = Array.from(new Set((seats || []).map((s) => String(s).trim()).filter(Boolean)));
+  if (uniqueSeats.length === 0) return { valid: false, seats: [] };
+
+  const counts = {
+    B: Number(theatre?.balconySeatCount) || 20,
+    M: Number(theatre?.middleSeatCount) || 30,
+    L: Number(theatre?.lowerSeatCount) || 20,
+  };
+
+  for (const seatId of uniqueSeats) {
+    const match = seatId.match(/^([BML])(\d+)$/);
+    if (!match) return { valid: false, seats: [] };
+    const tier = match[1];
+    const num = Number(match[2]);
+    if (num < 1 || num > counts[tier]) return { valid: false, seats: [] };
+  }
+  return { valid: true, seats: uniqueSeats };
 };
 
 const getShowStartDateTime = (show) => {
@@ -71,18 +109,26 @@ exports.createBooking = async (req, res) => {
 
     const show = await Show.findById(showId).populate("movie").populate("theatre");
     if (!show) return res.status(404).json({ message: "Show not found" });
+    if (!show.movie || !show.theatre) {
+      return res.status(400).json({ message: "Show is missing movie or theatre details" });
+    }
     if (Date.now() > getShowStartDateTime(show).getTime()) {
       return res.status(400).json({
         message: "This showtime has already passed and booking is closed.",
       });
     }
 
+    const { valid, seats: normalizedSeats } = validateSeatsForTheatre(seats, show.theatre);
+    if (!valid) {
+      return res.status(400).json({ message: "One or more selected seats are invalid." });
+    }
+
     // Atomic seat lock to prevent double booking
     const updatedShow = await Show.findOneAndUpdate(
-      { _id: showId, bookedSeats: { $nin: seats } },
+      { _id: showId, bookedSeats: { $nin: normalizedSeats } },
       {
-        $addToSet: { bookedSeats: { $each: seats } },
-        $pull: { lockedSeats: { seatId: { $in: seats } } },
+        $addToSet: { bookedSeats: { $each: normalizedSeats } },
+        $pull: { lockedSeats: { seatId: { $in: normalizedSeats } } },
       },
       { new: true }
     );
@@ -93,13 +139,15 @@ exports.createBooking = async (req, res) => {
       });
     }
 
-    const subtotal = seats.reduce((sum, s) => sum + getSeatPrice(s, show.theatre), 0);
+    const subtotal = normalizedSeats.reduce((sum, s) => sum + getSeatPrice(s, show.theatre), 0);
     let discount = 0;
-    const code = promoCode.trim().toUpperCase();
+    const code = String(promoCode || "").trim().toUpperCase();
     if (code === "IMOVIES20") {
       discount = Math.round(subtotal * 0.2);
     } else if (code === "FIRST50") {
       discount = Math.min(50, subtotal);
+    } else if (code === "IMOVIES10") {
+      discount = Math.round(subtotal * 0.1);
     }
     const totalPrice = Math.max(0, subtotal - discount);
 
@@ -113,18 +161,18 @@ exports.createBooking = async (req, res) => {
       theatreLocation: show.theatre.location,
       showdate: show.showdate,
       showtime: show.showtime,
-      seats,
+      seats: normalizedSeats,
       subtotal,
       discount,
       totalPrice,
-      promoCode: code,
+      promoCode: discount > 0 ? code : "",
       paymentMethod,
       paymentStatus: "PAID",
       status: "CONFIRMED",
     });
 
     const io = req.app.get("io");
-    await upgradeRefundIfRebooked(updatedShow, seats, io);
+    await upgradeRefundIfRebooked(updatedShow, normalizedSeats, io);
 
     if (io) {
       io.to(`show:${show._id}`).emit("seats_updated", {
@@ -134,7 +182,7 @@ exports.createBooking = async (req, res) => {
       });
     }
 
-    sendBookingEmail(req.user.email, booking).catch(() => {});
+    await sendBookingConfirmation({ booking, user: req.user, io });
     res.status(201).json(booking);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -152,7 +200,14 @@ exports.getMyBookings = async (req, res) => {
 
 exports.getAllBookings = async (req, res) => {
   try {
-    const bookings = await Booking.find()
+    let filter = {};
+    if (req.user?.role === "admin") {
+      const allowedNames = await getAllowedTheatreNamesForAdmin(req.user);
+      if (allowedNames.length > 0) {
+        filter = { theatreName: { $in: allowedNames } };
+      }
+    }
+    const bookings = await Booking.find(filter)
       .populate("user", "username email")
       .sort({ createdAt: -1 });
     res.json(bookings);
@@ -169,6 +224,19 @@ exports.cancelBooking = async (req, res) => {
     const isElevated = req.user.role === "admin" || req.user.role === "manager";
     if (booking.user.toString() !== req.user._id.toString() && !isElevated) {
       return res.status(403).json({ message: "Unauthorized" });
+    }
+    if (req.user.role === "admin" && booking.user.toString() !== req.user._id.toString()) {
+      const allowedNames = await getAllowedTheatreNamesForAdmin(req.user);
+      if (
+        allowedNames.length > 0 &&
+        !allowedNames.some(
+          (name) => name.toLowerCase() === String(booking.theatreName || "").toLowerCase()
+        )
+      ) {
+        return res.status(403).json({
+          message: "You can only cancel bookings for your assigned theatre(s).",
+        });
+      }
     }
     if (booking.status === "CANCELLED") {
       return res.status(400).json({ message: "Booking already cancelled" });

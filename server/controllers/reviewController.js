@@ -29,7 +29,8 @@ exports.deleteReview = async (req, res) => {
   try {
     const review = await Review.findById(req.params.id);
     if (!review) return res.status(404).json({ message: "Review not found" });
-    if (review.user.toString() !== req.user._id.toString() && req.user.role !== "admin") {
+    const isElevated = req.user.role === "admin" || req.user.role === "manager";
+    if (review.user.toString() !== req.user._id.toString() && !isElevated) {
       return res.status(403).json({ message: "Unauthorized" });
     }
     await Review.deleteOne({ _id: review._id });

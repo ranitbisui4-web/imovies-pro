@@ -60,10 +60,27 @@ router.get("/items", protect, async (req, res) => {
 
 router.post("/items", protect, adminOnly, async (req, res) => {
   try {
-    if (req.body.isPopcornBucketReward) {
+    const {
+      name,
+      category,
+      price,
+      description,
+      imageUrl,
+      isPopcornBucketReward,
+      available,
+    } = req.body;
+    if (isPopcornBucketReward) {
       await CanteenItem.updateMany({}, { $set: { isPopcornBucketReward: false } });
     }
-    const item = await CanteenItem.create(req.body);
+    const item = await CanteenItem.create({
+      name,
+      ...(category !== undefined && { category }),
+      price,
+      ...(description !== undefined && { description }),
+      ...(imageUrl !== undefined && { imageUrl }),
+      ...(isPopcornBucketReward !== undefined && { isPopcornBucketReward: Boolean(isPopcornBucketReward) }),
+      ...(available !== undefined && { available: Boolean(available) }),
+    });
     res.status(201).json(item);
   } catch (err) {
     res.status(400).json({ message: err.message });
@@ -100,7 +117,10 @@ router.post("/orders", protect, async (req, res) => {
       return res.status(400).json({ message: "Select at least one canteen item." });
     }
 
-    const dbItems = await CanteenItem.find({ _id: { $in: items.map((i) => i.itemId) } }).lean();
+    const dbItems = await CanteenItem.find({
+      _id: { $in: items.map((i) => i.itemId) },
+      available: true,
+    }).lean();
     const itemMap = new Map(dbItems.map((d) => [String(d._id), d]));
 
     let itemsSubtotal = 0;

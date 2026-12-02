@@ -24,13 +24,12 @@ const seedData = async () => {
   ]);
 
   // 1. Create the Head Manager account (can approve new Admins & new Managers)
-  const manager = await User.create({
+  await User.create({
     username: "Head Manager",
     email: (process.env.MANAGER_EMAIL || "manager@imovies.com").toLowerCase(),
     password: managerPassword,
     role: "manager",
-    requestedRole: "none",
-    approvalStatus: "approved",
+    isApproved: true,
   });
 
   // 2. Create Cinema Admin account (approved by Manager)
@@ -39,9 +38,7 @@ const seedData = async () => {
     email: "admin@imovies.com",
     password: adminPassword,
     role: "admin",
-    requestedRole: "none",
-    approvalStatus: "approved",
-    approvedBy: manager._id,
+    isApproved: true,
   });
 
   // 3. Create Demo Customer account
@@ -50,8 +47,7 @@ const seedData = async () => {
     email: "demo@imovies.com",
     password: userPassword,
     role: "user",
-    requestedRole: "none",
-    approvalStatus: "approved",
+    isApproved: true,
   });
 
   const movies = await Movie.insertMany([
@@ -151,7 +147,8 @@ const seedData = async () => {
 
   const theatres = await Theatre.insertMany([
     {
-      theatreName: "Srinivasa Multiplex", city: "Hyderabad", city: "Hyderabad",
+      theatreName: "Srinivasa Multiplex",
+      city: "Hyderabad",
       location: "City Centre, Main Road",
       screens: 4,
       balconySeatPrice: 280,
@@ -162,7 +159,8 @@ const seedData = async () => {
       lowerSeatCount: 20,
     },
     {
-      theatreName: "Gokul IMAX 4K", city: "Bengaluru", city: "Bengaluru",
+      theatreName: "Gokul IMAX 4K",
+      city: "Bengaluru",
       location: "Junction Mall, Downtown",
       screens: 5,
       balconySeatPrice: 350,

@@ -68,7 +68,9 @@ export const AIControlProvider = ({ children }) => {
         ...prev,
         {
           role: "assistant",
-          text: "I couldn't reach the backend server. Make sure `server` is running on port 5000.",
+          text:
+            err.response?.data?.message ||
+            "I couldn't reach the server right now. Please try again in a moment.",
         },
       ]);
     } finally {

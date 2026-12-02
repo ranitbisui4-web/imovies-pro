@@ -2,6 +2,7 @@ require("dotenv").config();
 const http = require("http");
 const express = require("express");
 const cors = require("cors");
+const jwt = require("jsonwebtoken");
 const { Server } = require("socket.io");
 const connectDB = require("./config/db");
 const Show = require("./models/Show");
@@ -51,8 +52,30 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/banners", bannerRoutes);
 app.use("/api/canteen", canteenRoutes);
 
-// Real-Time Socket.io Seat Locking
+// Real-Time Socket.io Seat Locking & User Notification Rooms
+io.use((socket, next) => {
+  const rawToken =
+    socket.handshake.auth?.token ||
+    (socket.handshake.headers?.authorization || "").replace(/^Bearer\s+/i, "");
+  if (rawToken) {
+    try {
+      const decoded = jwt.verify(
+        rawToken,
+        process.env.JWT_SECRET || "imovies_fallback_secret"
+      );
+      socket.userId = String(decoded.id || "");
+    } catch {
+      socket.userId = null;
+    }
+  }
+  next();
+});
+
 io.on("connection", (socket) => {
+  if (socket.userId) {
+    socket.join(`user:${socket.userId}`);
+  }
+
   socket.on("join_show", (showId) => {
     socket.join(`show:${showId}`);
   });
@@ -61,12 +84,22 @@ io.on("connection", (socket) => {
     socket.leave(`show:${showId}`);
   });
 
-  socket.on("lock_seats", async ({ showId, seats, userId }) => {
+  socket.on("lock_seats", async ({ showId, seats, lockToken = "" }) => {
     try {
+      if (!socket.userId) return;
       const show = await Show.findById(showId);
       if (!show) return;
       const now = new Date();
+      const base = new Date(`${show.showdate}T${show.showtime}:00`);
+      if (!Number.isNaN(base.getTime())) {
+        const effectiveStart = new Date(
+          base.getTime() + (Number(show.delayMinutes) || 0) * 60 * 1000
+        );
+        if (now > effectiveStart) return;
+      }
+
       const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
+      const userId = socket.userId;
 
       let activeLocks = (show.lockedSeats || []).filter(
         (l) => new Date(l.expiresAt) > now && l.userId !== userId
@@ -76,7 +109,7 @@ io.on("connection", (socket) => {
         const takenByOther =
           activeLocks.some((l) => l.seatId === seatId) || show.bookedSeats.includes(seatId);
         if (!takenByOther) {
-          activeLocks.push({ seatId, userId, expiresAt });
+          activeLocks.push({ seatId, userId, lockToken, expiresAt });
         }
       }
 

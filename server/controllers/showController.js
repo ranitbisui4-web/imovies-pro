@@ -13,11 +13,14 @@ const formatMinutes = (totalMins) => {
   const m = String(wrapped % 60).padStart(2, "0");
   return `${h}:${m}`;
 };
+const escapeRegex = (val) => String(val || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const enrichShowTimeline = (showDoc) => {
   const obj = typeof showDoc.toObject === "function" ? showDoc.toObject() : { ...showDoc };
   const runtime = Number(obj.movie?.runtime) || 150;
   const delay = Number(obj.delayMinutes) || 0;
-  const breakMins = Number(obj.breakDurationMinutes) ?? 20;
+  const parsedBreak = Number(obj.breakDurationMinutes);
+  const breakMins = Number.isFinite(parsedBreak) ? parsedBreak : 20;
   const baseStart = parseMinutes(obj.showtime);
   const actualStart = baseStart + delay;
   const firstHalfEnd = actualStart + Math.floor(runtime / 2);
@@ -35,7 +38,7 @@ const getAllowedTheatreIdsForAdmin = async (user) => {
   const ids = new Set((user.assignedTheatres || []).map((id) => String(id)));
   if (user.theatreName && String(user.theatreName).trim()) {
     const matched = await Theatre.find({
-      theatreName: { $regex: `^${String(user.theatreName).trim()}$`, $options: "i" },
+      theatreName: { $regex: `^${escapeRegex(String(user.theatreName).trim())}$`, $options: "i" },
     }).select("_id");
     matched.forEach((t) => ids.add(String(t._id)));
   }
@@ -74,7 +77,14 @@ exports.getShowById = async (req, res) => {
 };
 exports.addShow = async (req, res) => {
   try {
-    const { theatre: theatreId, movie: movieId } = req.body;
+    const {
+      theatre: theatreId,
+      movie: movieId,
+      screenName,
+      showdate,
+      showtime,
+      breakDurationMinutes,
+    } = req.body;
     if (req.user?.role === "admin") {
       const allowedTheatres = await getAllowedTheatreIdsForAdmin(req.user);
       if (!allowedTheatres.includes(String(theatreId))) {
@@ -97,8 +107,26 @@ exports.addShow = async (req, res) => {
         message: `${movieDoc.movieName} is not assigned to this theatre by the Manager.`,
       });
     }
+    const duplicate = await Show.findOne({
+      theatre: theatreId,
+      screenName: String(screenName || "").trim(),
+      showdate,
+      showtime,
+    });
+    if (duplicate) {
+      return res.status(409).json({
+        message: `A show is already scheduled on ${screenName} at ${showdate} ${showtime}.`,
+      });
+    }
     const show = await Show.create({
-      ...req.body,
+      movie: movieId,
+      theatre: theatreId,
+      screenName: String(screenName || "").trim(),
+      showdate,
+      showtime,
+      ...(breakDurationMinutes !== undefined && {
+        breakDurationMinutes: Math.max(5, Number(breakDurationMinutes) || 20),
+      }),
       createdBy: req.user?._id || null,
     });
     const populated = await Show.findById(show._id).populate("movie").populate("theatre");

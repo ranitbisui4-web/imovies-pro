@@ -12,6 +12,7 @@ const theatreSchema = new mongoose.Schema(
     balconySeatCount: { type: Number, default: 20 },
     middleSeatCount: { type: Number, default: 30 },
     lowerSeatCount: { type: Number, default: 20 },
+    isActive: { type: Boolean, default: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true }

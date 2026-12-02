@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowDown,
@@ -331,7 +332,7 @@ const AdminDashboard = () => {
         api.get("/theatres").catch(() => ({ data: [] })),
         api.get("/shows").catch(() => ({ data: [] })),
         fetchBookingsList(),
-        api.get("/banners").catch(() => ({ data: [] })),
+        api.get("/banners?all=true").catch(() => ({ data: [] })),
       ]);
 
       const movieList = Array.isArray(m.data) ? m.data : m.data?.movies || [];
@@ -763,10 +764,14 @@ const AdminDashboard = () => {
     const nextStatus = !currentStatus;
     setTheatreActiveOverrides((prev) => ({ ...prev, [t._id]: nextStatus }));
     try {
-      await api.put(`/theatres/${t._id}`, { ...t, isActive: nextStatus });
+      await api.put(`/theatres/${t._id}`, { isActive: nextStatus });
+      setTheatres((prev) =>
+        prev.map((item) => (item._id === t._id ? { ...item, isActive: nextStatus } : item))
+      );
       notify(`${t.theatreName} marked ${nextStatus ? "Active" : "Inactive"}.`);
-    } catch {
-      notify(`${t.theatreName} status updated (${nextStatus ? "Active" : "Inactive"}).`);
+    } catch (err) {
+      setTheatreActiveOverrides((prev) => ({ ...prev, [t._id]: currentStatus }));
+      notify(err.response?.data?.message || `Failed to update ${t.theatreName} status.`);
     }
   };
 
@@ -943,18 +948,25 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleReorderBanner = (index, direction) => {
+  const handleReorderBanner = async (index, direction) => {
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= banners.length) return;
-    setBanners((prev) => {
-      const next = [...prev];
-      const temp = next[index];
-      next[index] = next[targetIndex];
-      next[targetIndex] = temp;
-      return next;
-    });
+    const reordered = [...banners];
+    const temp = reordered[index];
+    reordered[index] = reordered[targetIndex];
+    reordered[targetIndex] = temp;
+    const withOrder = reordered.map((b, i) => ({ ...b, order: i }));
+    setBanners(withOrder);
     sessionStorage.removeItem("imovies_banners_cache");
-    notify(`Moved banner ${direction < 0 ? "up" : "down"} in slideshow order.`);
+    try {
+      await Promise.all(
+        withOrder.map((b, i) => api.put(`/banners/${b._id}`, { order: i }))
+      );
+      notify(`Moved banner ${direction < 0 ? "up" : "down"} in slideshow order.`);
+    } catch (err) {
+      notify(err.response?.data?.message || "Failed to save banner order.");
+      loadAll();
+    }
   };
 
   const handleDeleteBanner = async (bannerId) => {
@@ -1162,7 +1174,7 @@ const AdminDashboard = () => {
     const startMins = parseTimeToMinutes(showForm.showtime);
     const runtime = Number(selectedShowMovie?.runtime) || 150;
     const breakMins = 20;
-    const breakStart = startMins + Math.round(runtime * 0.45);
+    const breakStart = startMins + Math.floor(runtime / 2);
     const breakEnd = breakStart + breakMins;
     const endMins = startMins + runtime + breakMins;
     const hasConflict = activeShows.some(
@@ -1183,6 +1195,12 @@ const AdminDashboard = () => {
     const set = new Set();
     activeShows.forEach((s) => s?.showdate && set.add(s.showdate));
     return Array.from(set).sort();
+  }, [activeShows]);
+
+  const showScreenOptions = useMemo(() => {
+    const set = new Set(["Screen 1", "Screen 2", "Screen 3"]);
+    activeShows.forEach((s) => s?.screenName && set.add(s.screenName));
+    return Array.from(set);
   }, [activeShows]);
 
   const filteredShows = useMemo(() => {
@@ -1356,13 +1374,13 @@ const filteredBookings = useMemo(() => {
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back</span>
           </button>
-          <a
-            href="/"
+          <Link
+            to="/"
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-400 transition hover:bg-slate-800/70 hover:text-white"
           >
             <Home className="h-3.5 w-3.5" />
             <span>Home</span>
-          </a>
+          </Link>
           <span className="text-xs text-slate-600">/</span>
           <span className="text-xs font-semibold text-orange-400">
             {isManager ? "Manager Governance" : "Admin Studio"}
@@ -1638,7 +1656,7 @@ const filteredBookings = useMemo(() => {
                           <div>
                             <p className="text-xs font-bold text-white">
                               {mgr.username}
-                              {mgr._id === user?.id && (
+                              {String(mgr._id) === String(user?.id || user?._id) && (
                                 <span className="ml-1.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
                                   You
                                 </span>
@@ -1652,7 +1670,7 @@ const filteredBookings = useMemo(() => {
                           </div>
                         </div>
 
-                        {mgr._id !== user?.id && (
+                        {String(mgr._id) !== String(user?.id || user?._id) && (
                           <button
                             onClick={() => handleChangeUserRole(mgr._id, "user")}
                             className="flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/15"
@@ -2321,9 +2339,11 @@ const filteredBookings = useMemo(() => {
                     className="rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-slate-200 outline-none focus:border-rose-500"
                   >
                     <option value="ALL">All Screens</option>
-                    <option value="Screen 1">Screen 1</option>
-                    <option value="Screen 2">Screen 2</option>
-                    <option value="Screen 3">Screen 3</option>
+                    {showScreenOptions.map((scr) => (
+                      <option key={scr} value={scr}>
+                        {scr}
+                      </option>
+                    ))}
                   </select>
 
                   <select
@@ -3791,7 +3811,7 @@ const filteredBookings = useMemo(() => {
 
               <div>
       <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-300">
-        Assign Theatres (Optional ? Leave Empty for All Theatres)
+        Assign Theatres (Optional — Leave Empty for All Theatres)
       </label>
       <div className="flex flex-wrap gap-2">
         {theatres.map((t) => {

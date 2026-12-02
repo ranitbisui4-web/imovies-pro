@@ -88,9 +88,12 @@ exports.googleLogin = async (req, res) => {
     }
 
     const audience = process.env.GOOGLE_CLIENT_ID;
+    if (!audience) {
+      return res.status(503).json({ message: "Google Sign-In is not configured on the server." });
+    }
     const ticket = await googleClient.verifyIdToken({
       idToken: credential,
-      ...(audience ? { audience } : {}),
+      audience,
     });
     const payload = ticket.getPayload();
 

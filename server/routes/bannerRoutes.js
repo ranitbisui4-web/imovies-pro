@@ -13,15 +13,25 @@ router.get("/", async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
+const pickBannerFields = (raw = {}) => {
+  const allowed = ["title", "subtitle", "imageUrl", "movie", "slideIntervalSec", "order", "isActive"];
+  const body = {};
+  for (const key of allowed) {
+    if (key in raw) body[key] = raw[key];
+  }
+  return body;
+};
+
 router.post("/", protect, adminOnly, async (req, res) => {
   try {
+    const payload = pickBannerFields(req.body);
     const interval = Math.max(
       2,
-      Math.min(1800, Number(req.body.slideIntervalSec) || 5)
+      Math.min(1800, Number(payload.slideIntervalSec) || 5)
     );
     const banner = await Banner.create({
-      ...req.body,
-      movie: req.body.movie ? req.body.movie : null,
+      ...payload,
+      movie: payload.movie ? payload.movie : null,
       slideIntervalSec: interval,
     });
     const populated = await Banner.findById(banner._id).populate("movie");
@@ -32,7 +42,7 @@ router.post("/", protect, adminOnly, async (req, res) => {
 });
 router.put("/:id", protect, adminOnly, async (req, res) => {
   try {
-    const updates = { ...req.body };
+    const updates = pickBannerFields(req.body);
     if ("movie" in updates) {
       updates.movie = updates.movie ? updates.movie : null;
     }

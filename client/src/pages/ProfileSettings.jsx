@@ -204,7 +204,7 @@ const ProfileSettings = () => {
   };
 
   const watchedCount = loyalty?.moviesWatchedIn57Days ?? 0;
-  const requiredCount = loyalty?.requiredMovies ?? 5;
+  const requiredCount = loyalty?.requiredMovies ?? 7;
   const streakProgress = Math.min(100, Math.round((watchedCount / Math.max(1, requiredCount)) * 100));
 
   return (
@@ -578,7 +578,7 @@ const ProfileSettings = () => {
                 >
                   <span
                     className={`block h-3.5 w-3.5 rounded-full bg-slate-950 transition-transform ${
-                      notifPrefs[item.key] ? "translate-x-4.5" : "translate-x-1"
+                      notifPrefs[item.key] ? "translate-x-4" : "translate-x-1"
                     }`}
                   />
                 </button>
@@ -705,8 +705,17 @@ const ProfileSettings = () => {
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  const mode = dangerModal;
                   setDangerModal(null);
+                  if (mode === "delete") {
+                    try {
+                      await api.delete("/auth/profile");
+                    } catch (error) {
+                      setErr(error.response?.data?.message || "Failed to delete account.");
+                      return;
+                    }
+                  }
                   logout();
                 }}
                 className="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700"

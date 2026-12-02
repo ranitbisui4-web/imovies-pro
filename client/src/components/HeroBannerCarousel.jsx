@@ -51,11 +51,18 @@ export default function HeroBannerCarousel({ banners = [], onSelectMovie }) {
   const [isInView, setIsInView] = useState(true);
 
   const safeBanners = Array.isArray(banners) && banners.length > 0 ? banners : [];
-  const currentBanner = safeBanners[activeIndex] || null;
+  const safeIndex = safeBanners.length > 0 ? Math.min(activeIndex, safeBanners.length - 1) : 0;
+  const currentBanner = safeBanners[safeIndex] || null;
   const media = useMemo(
     () => getBannerMedia(currentBanner?.imageUrl, isMuted),
     [currentBanner?.imageUrl, isMuted]
   );
+
+  useEffect(() => {
+    if (safeBanners.length > 0 && activeIndex >= safeBanners.length) {
+      setActiveIndex(0);
+    }
+  }, [safeBanners.length, activeIndex]);
 
   // Auto-advance slideshow up to 30 minutes (1800s) per slide
   useEffect(() => {
@@ -65,7 +72,7 @@ export default function HeroBannerCarousel({ banners = [], onSelectMovie }) {
       setActiveIndex((prev) => (prev + 1) % safeBanners.length);
     }, durationSec * 1000);
     return () => window.clearTimeout(timer);
-  }, [safeBanners.length, currentBanner?.slideIntervalSec, activeIndex]);
+  }, [safeBanners.length, currentBanner?.slideIntervalSec, safeIndex]);
 
   // Mute automatically when scrolled out of view; restore sound when scrolled back into view if user enabled it
   useEffect(() => {
@@ -93,7 +100,7 @@ export default function HeroBannerCarousel({ banners = [], onSelectMovie }) {
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [userEnabledSound, activeIndex]);
+  }, [userEnabledSound, safeIndex]);
 
   // Sync video element mute state when active slide changes
   useEffect(() => {
@@ -106,7 +113,7 @@ export default function HeroBannerCarousel({ banners = [], onSelectMovie }) {
       vid.muted = true;
       setIsMuted(true);
     });
-  }, [activeIndex, media.type, isInView, userEnabledSound, isMuted]);
+  }, [safeIndex, media.type, isInView, userEnabledSound, isMuted]);
 
   const handleToggleSound = async (e) => {
     e.stopPropagation();
@@ -264,7 +271,7 @@ export default function HeroBannerCarousel({ banners = [], onSelectMovie }) {
                 onClick={() => setActiveIndex(idx)}
                 aria-label={`Go to slide ${idx + 1}`}
                 className={`h-1.5 rounded-full transition-all ${
-                  idx === activeIndex ? "w-6 bg-orange-500" : "w-1.5 bg-white/40"
+                  idx === safeIndex ? "w-6 bg-orange-500" : "w-1.5 bg-white/40"
                 }`}
               />
             ))}

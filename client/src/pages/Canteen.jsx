@@ -24,17 +24,24 @@ const Canteen = () => {
   const [cart, setCart] = useState({});
   const [paymentMode, setPaymentMode] = useState("ONLINE");
   const [statusMsg, setStatusMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
+  const [placingOrder, setPlacingOrder] = useState(false);
 
   const [newItem, setNewItem] = useState(EMPTY_CANTEEN_ITEM);
 
   const loadCanteen = async () => {
-    const { data } = await api.get("/canteen/items");
-    setItems(data.items || []);
-    setLoyalty(data.loyalty || null);
-    setCanOrderFood(Boolean(data.canOrderFood));
-    setBookings(data.bookings || []);
-    if (data.bookings?.[0]?._id) {
-      setSelectedBooking((prev) => prev || data.bookings[0]._id);
+    try {
+      setErrorMsg("");
+      const { data } = await api.get("/canteen/items");
+      setItems(data.items || []);
+      setLoyalty(data.loyalty || null);
+      setCanOrderFood(Boolean(data.canOrderFood));
+      setBookings(data.bookings || []);
+      if (data.bookings?.[0]?._id) {
+        setSelectedBooking((prev) => prev || data.bookings[0]._id);
+      }
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || "Failed to load canteen menu.");
     }
   };
 
@@ -59,31 +66,55 @@ const Canteen = () => {
 
   const handlePlaceOrder = async () => {
     const orderItems = Object.entries(cart).map(([itemId, qty]) => ({ itemId, qty }));
-    if (orderItems.length === 0) return;
-    const { data } = await api.post("/canteen/orders", {
-      bookingId: selectedBooking,
-      items: orderItems,
-      paymentMode,
-    });
-    setCart({});
-    setStatusMsg(
-      `Order placed (${data.order.paymentMode})! Paid ₹${data.order.finalAmount}${
-        data.order.popcornBucketIncluded ? ` + Free ${data.order.popcornBucketIncluded}!` : ""
-      }`
-    );
+    if (orderItems.length === 0 || placingOrder) return;
+    setErrorMsg("");
+    setStatusMsg("");
+    setPlacingOrder(true);
+    try {
+      const { data } = await api.post("/canteen/orders", {
+        bookingId: selectedBooking,
+        items: orderItems,
+        paymentMode,
+      });
+      setCart({});
+      setStatusMsg(
+        `Order placed (${data.order.paymentMode})! Paid ₹${data.order.finalAmount}${
+          data.order.popcornBucketIncluded ? ` + Free ${data.order.popcornBucketIncluded}!` : ""
+        }`
+      );
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || "Failed to place canteen order.");
+    } finally {
+      setPlacingOrder(false);
+    }
   };
 
   const handleAddItem = async (e) => {
     e.preventDefault();
-    await api.post("/canteen/items", {
-      ...newItem,
-      name: newItem.name.trim(),
-      imageUrl: newItem.imageUrl.trim(),
-      description: newItem.description.trim(),
-    });
-    setNewItem(EMPTY_CANTEEN_ITEM);
-    setStatusMsg("Canteen item published.");
-    loadCanteen();
+    setErrorMsg("");
+    try {
+      await api.post("/canteen/items", {
+        ...newItem,
+        name: newItem.name.trim(),
+        imageUrl: newItem.imageUrl.trim(),
+        description: newItem.description.trim(),
+      });
+      setNewItem(EMPTY_CANTEEN_ITEM);
+      setStatusMsg("Canteen item published.");
+      loadCanteen();
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || "Failed to publish canteen item.");
+    }
+  };
+
+  const handleDeleteItem = async (itemId) => {
+    setErrorMsg("");
+    try {
+      await api.delete(`/canteen/items/${itemId}`);
+      loadCanteen();
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || "Failed to remove canteen item.");
+    }
   };
 
   return (
@@ -122,6 +153,11 @@ const Canteen = () => {
         {statusMsg && (
           <div className="mb-6 rounded-2xl border border-[#D4B483] bg-[#F7EEDB] px-4 py-3 text-xs font-bold text-[#7A4410]">
             {statusMsg}
+          </div>
+        )}
+        {errorMsg && (
+          <div className="mb-6 rounded-2xl border border-red-400/50 bg-red-50 px-4 py-3 text-xs font-bold text-red-700">
+            {errorMsg}
           </div>
         )}
 
@@ -266,10 +302,7 @@ const Canteen = () => {
                       {isElevated && (
                         <button
                           type="button"
-                          onClick={async () => {
-                            await api.delete(`/canteen/items/${item._id}`);
-                            loadCanteen();
-                          }}
+                          onClick={() => handleDeleteItem(item._id)}
                           className="ml-1 text-[#B83A2D] hover:text-[#8F281E]"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -361,11 +394,11 @@ const Canteen = () => {
 
                 <button
                   type="button"
-                  disabled={subtotal === 0}
+                  disabled={subtotal === 0 || placingOrder}
                   onClick={handlePlaceOrder}
                   className="w-full rounded-full bg-[#A8641D] py-3 font-extrabold text-white shadow-sm transition hover:bg-[#8C5115] disabled:opacity-40"
                 >
-                  Place Canteen Order
+                  {placingOrder ? "Placing Order..." : "Place Canteen Order"}
                 </button>
               </>
             )}
