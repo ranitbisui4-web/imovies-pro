@@ -4,7 +4,7 @@ const notificationSchema = new mongoose.Schema(
   {
     recipientRole: {
       type: String,
-      enum: ["user", "admin", "manager"],
+      enum: ["user", "admin", "canteen_admin", "manager"],
       required: true,
       index: true,
     },
@@ -24,6 +24,7 @@ const notificationSchema = new mongoose.Schema(
         "admin_removed",
         "pending_admin",
         "booking_confirmed",
+        "canteen_order",
       ],
       required: true,
     },

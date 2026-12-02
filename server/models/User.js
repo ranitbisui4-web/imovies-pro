@@ -9,7 +9,7 @@ const userSchema = new mongoose.Schema(
     phone: { type: String, default: "", trim: true },
     photoUrl: { type: String, default: "", trim: true },
     govtId: { type: String, default: "", trim: true },
-    role: { type: String, enum: ["user", "admin", "manager"], default: "user" },
+    role: { type: String, enum: ["user", "admin", "canteen_admin", "manager"], default: "user" },
     isApproved: { type: Boolean, default: true },
     theatreName: { type: String, default: "" },
     theatreRequestName: { type: String, default: "" },

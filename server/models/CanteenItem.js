@@ -2,6 +2,12 @@ const mongoose = require("mongoose");
 
 const canteenItemSchema = new mongoose.Schema(
   {
+    theatre: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Theatre",
+      default: null,
+      index: true,
+    },
     name: { type: String, required: true, trim: true },
     category: { type: String, default: "Snacks", trim: true },
     price: { type: Number, required: true, min: 1 },

@@ -31,7 +31,11 @@ const Login = () => {
     try {
       const user = await googleLogin({ credential: credentialResponse.credential });
       navigate(
-        user.role === "manager" || (user.role === "admin" && user.isApproved) ? "/admin" : "/"
+        user.role === "manager" || (user.role === "admin" && user.isApproved)
+          ? "/admin"
+          : user.role === "canteen_admin" && user.isApproved
+          ? "/canteen"
+          : "/"
       );
     } catch (err) {
       setError(err.response?.data?.message || "Google sign-in failed");
@@ -46,7 +50,13 @@ const Login = () => {
     setLoading(true);
     try {
       const user = await login(email, password);
-      navigate(user.role === "admin" || user.role === "manager" ? "/admin" : "/");
+      navigate(
+        user.role === "admin" || user.role === "manager"
+          ? "/admin"
+          : user.role === "canteen_admin" && user.isApproved
+          ? "/canteen"
+          : "/"
+      );
     } catch (err) {
       setError(err.response?.data?.message || "Login failed");
     } finally {

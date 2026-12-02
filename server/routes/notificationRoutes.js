@@ -6,6 +6,12 @@ const { protect } = require("../middlewares/authMiddleware");
 const getRoleFilter = (user) =>
   user.role === "manager"
     ? [{ recipientRole: "manager" }]
+    : user.role === "canteen_admin"
+    ? [
+        { recipientRole: "canteen_admin", recipientUser: user._id },
+        { recipientRole: "canteen_admin", recipientUser: null },
+        { recipientRole: "user", recipientUser: user._id },
+      ]
     : user.role === "admin"
     ? [
         { recipientRole: "admin", recipientUser: user._id },

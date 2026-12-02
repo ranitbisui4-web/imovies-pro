@@ -72,10 +72,13 @@ router.get("/users", protect, managerOnly, async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
-// Manager-only: pending admin requests
+// Manager-only: pending admin & canteen admin requests
 router.get("/requests", protect, managerOnly, async (req, res) => {
   try {
-    const pending = await User.find({ role: "admin", isApproved: false })
+    const pending = await User.find({
+      role: { $in: ["admin", "canteen_admin"] },
+      isApproved: false,
+    })
       .populate("assignedTheatres", "theatreName city location")
       .select("-password")
       .sort({ createdAt: -1 });
@@ -84,11 +87,12 @@ router.get("/requests", protect, managerOnly, async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
-// Manager-only: approve pending admin
+// Manager-only: approve pending admin or canteen admin
 router.patch("/requests/:id/approve", protect, managerOnly, async (req, res) => {
   try {
     const applicant = await User.findById(req.params.id);
     if (!applicant) return res.status(404).json({ message: "Applicant not found." });
+    const targetRole = applicant.role === "canteen_admin" ? "canteen_admin" : "admin";
     const assignedTheatres =
       "assignedTheatres" in req.body
         ? normalizeTheatreIds(req.body.assignedTheatres)
@@ -100,7 +104,7 @@ router.patch("/requests/:id/approve", protect, managerOnly, async (req, res) => 
     const user = await User.findByIdAndUpdate(
       req.params.id,
       {
-        role: "admin",
+        role: targetRole,
         isApproved: true,
         assignedTheatres,
         theatreName,
@@ -109,16 +113,17 @@ router.patch("/requests/:id/approve", protect, managerOnly, async (req, res) => 
     )
       .populate("assignedTheatres", "theatreName city location")
       .select("-password");
+    const roleLabel = targetRole === "canteen_admin" ? "Canteen Admin" : "Theatre Admin";
     await Notification.create({
-      recipientRole: "admin",
+      recipientRole: targetRole,
       recipientUser: user._id,
       type: "admin_approved",
-      title: "Admin Request Approved",
+      title: `${roleLabel} Request Approved`,
       message: theatreName
-        ? `Your Theatre Admin access for ${theatreName} has been approved by the Head Manager.`
-        : "Your Theatre Admin access has been approved by the Head Manager.",
+        ? `Your ${roleLabel} access for ${theatreName} has been approved by the Head Manager.`
+        : `Your ${roleLabel} access has been approved by the Head Manager.`,
     });
-    res.json({ message: `${user.username} approved as Theatre Admin.`, user });
+    res.json({ message: `${user.username} approved as ${roleLabel}.`, user });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -137,11 +142,11 @@ router.patch("/requests/:id/reject", protect, managerOnly, async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
-// Manager-only: change or remove a Manager or Admin role
+// Manager-only: change or remove a Manager, Theatre Admin, or Canteen Admin role
 router.patch("/users/:id/role", protect, managerOnly, async (req, res) => {
   try {
     const { role, theatreName } = req.body;
-    if (!["user", "admin", "manager"].includes(role)) {
+    if (!["user", "admin", "canteen_admin", "manager"].includes(role)) {
       return res.status(400).json({ message: "Invalid role." });
     }
     if (String(req.user._id) === String(req.params.id) && role !== "manager") {
@@ -157,14 +162,14 @@ router.patch("/users/:id/role", protect, managerOnly, async (req, res) => {
       update.theatreName = "";
       update.theatreRequestName = "";
       update.assignedTheatres = [];
-    } else if (role === "admin") {
+    } else if (role === "admin" || role === "canteen_admin") {
       if (assignedTheatres !== undefined) {
         update.assignedTheatres = assignedTheatres;
       }
       const resolvedName = await resolveTheatreName(theatreName, assignedTheatres);
       if (resolvedName) {
         update.theatreName = resolvedName;
-      } else if (typeof theatreName === "string") {
+      } else if (typeof theatreName === "string" && theatreName.trim()) {
         update.theatreName = theatreName.trim();
       }
     } else if (role === "manager") {
@@ -175,7 +180,7 @@ router.patch("/users/:id/role", protect, managerOnly, async (req, res) => {
       .select("-password");
     if (!updated) return res.status(404).json({ message: "User not found." });
     res.json({
-      message: `${updated.username}'s role is now ${role.toUpperCase()}.`,
+      message: `${updated.username}'s role is now ${role.replace("_", " ").toUpperCase()}.`,
       user: updated,
     });
   } catch (err) {

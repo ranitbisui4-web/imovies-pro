@@ -311,6 +311,15 @@ const Navbar = () => {
                           {user.role === "manager" ? "Manager Console" : "Admin Panel"}
                         </Link>
                       )}
+                      {user.role === "canteen_admin" && (
+                        <Link
+                          to="/canteen"
+                          className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/10"
+                        >
+                          <Popcorn className="h-3.5 w-3.5" />
+                          Canteen Orders Console
+                        </Link>
+                      )}
                     </div>
 
                     <div className="border-t border-slate-800 pt-1">

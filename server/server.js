@@ -6,6 +6,8 @@ const jwt = require("jsonwebtoken");
 const { Server } = require("socket.io");
 const connectDB = require("./config/db");
 const Show = require("./models/Show");
+const Theatre = require("./models/Theatre");
+const User = require("./models/User");
 
 const authRoutes = require("./routes/authRoutes");
 const managerRoutes = require("./routes/managerRoutes");
@@ -82,6 +84,48 @@ io.on("connection", (socket) => {
 
   socket.on("leave_show", (showId) => {
     socket.leave(`show:${showId}`);
+  });
+
+  socket.on("join_canteen", async (theatreIds = []) => {
+    try {
+      if (!socket.userId) return;
+      const user = await User.findById(socket.userId)
+        .select("role isApproved assignedTheatres theatreName")
+        .lean();
+      if (!user) return;
+      if (user.role === "manager") {
+        socket.join("canteen:all");
+        return;
+      }
+      if ((user.role === "admin" || user.role === "canteen_admin") && user.isApproved) {
+        const requested = Array.isArray(theatreIds) ? theatreIds : [theatreIds];
+        const allowed = new Set((user.assignedTheatres || []).map(String));
+        if (user.theatreName && String(user.theatreName).trim()) {
+          const names = String(user.theatreName)
+            .split(",")
+            .map((n) => n.trim())
+            .filter(Boolean);
+          if (names.length > 0) {
+            const matched = await Theatre.find({
+              $or: names.map((n) => ({
+                theatreName: { $regex: `^${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
+              })),
+            })
+              .select("_id")
+              .lean();
+            matched.forEach((t) => allowed.add(String(t._id)));
+          }
+        }
+        requested.forEach((tid) => {
+          const idStr = String(tid || "").trim();
+          if (idStr && allowed.has(idStr)) {
+            socket.join(`canteen:${idStr}`);
+          }
+        });
+      }
+    } catch {
+      // ignore socket room join error
+    }
   });
 
   socket.on("lock_seats", async ({ showId, seats, lockToken = "" }) => {

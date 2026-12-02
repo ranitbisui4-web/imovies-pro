@@ -25,7 +25,11 @@ const Register = () => {
     try {
       const user = await googleLogin({ credential: credentialResponse.credential });
       navigate(
-        user.role === "manager" || (user.role === "admin" && user.isApproved) ? "/admin" : "/"
+        user.role === "manager" || (user.role === "admin" && user.isApproved)
+          ? "/admin"
+          : user.role === "canteen_admin" && user.isApproved
+          ? "/canteen"
+          : "/"
       );
     } catch (err) {
       setError(err.response?.data?.message || "Google sign-up failed");

@@ -24,6 +24,7 @@ import {
   MapPin,
   Pencil,
   Plus,
+  Popcorn,
   Printer,
   Search,
   ShieldCheck,
@@ -229,6 +230,7 @@ const AdminDashboard = () => {
   const [staffGovtId, setStaffGovtId] = useState("");
   const [staffRole, setStaffRole] = useState("admin");
   const [staffTheatre, setStaffTheatre] = useState("");
+  const [staffTheatreIds, setStaffTheatreIds] = useState([]);
   const [assigningRole, setAssigningRole] = useState(false);
 
   // Bookings filter & modal state
@@ -474,6 +476,7 @@ const AdminDashboard = () => {
     if (!staffEmail.trim()) return;
     setAssigningRole(true);
     try {
+      const isTheatreRole = staffRole === "admin" || staffRole === "canteen_admin";
       const { data } = await api.post("/auth/assign-role", {
         username: staffName.trim(),
         email: staffEmail.trim(),
@@ -481,7 +484,8 @@ const AdminDashboard = () => {
         photoUrl: staffPhoto.trim(),
         govtId: staffGovtId.trim(),
         role: staffRole,
-        theatreName: staffRole === "admin" ? staffTheatre.trim() : "",
+        theatreName: isTheatreRole ? staffTheatre.trim() : "",
+        assignedTheatres: isTheatreRole ? staffTheatreIds : [],
       });
       notify(data.message);
       setStaffName("");
@@ -490,6 +494,7 @@ const AdminDashboard = () => {
       setStaffPhoto("");
       setStaffGovtId("");
       setStaffTheatre("");
+      setStaffTheatreIds([]);
       loadAll();
     } catch (err) {
       notify(err.response?.data?.message || "Failed to assign role by Gmail.");
@@ -1011,7 +1016,7 @@ const AdminDashboard = () => {
       const customName = String(adminTheatreNameDraft[String(id)] ?? "").trim();
       const { data } = await api.patch(`/manager/users/${id}/role`, {
         role: newRole,
-        ...(newRole === "admin"
+        ...(newRole === "admin" || newRole === "canteen_admin"
           ? { assignedTheatres: selectedIds, theatreName: customName }
           : {}),
       });
@@ -1340,6 +1345,7 @@ const filteredBookings = useMemo(() => {
 
   const activeManagers = allUsers.filter((u) => u.role === "manager");
   const activeAdmins = allUsers.filter((u) => u.role === "admin" && u.isApproved);
+  const activeCanteenAdmins = allUsers.filter((u) => u.role === "canteen_admin" && u.isApproved);
   const regularCustomers = allUsers.filter((u) => u.role === "user");
 
   const batchDaysCount = getDateRangeList(
@@ -1548,7 +1554,7 @@ const filteredBookings = useMemo(() => {
               <div className="rounded-3xl border border-amber-500/30 bg-[#111827] p-6">
                 <h2 className="mb-1 flex items-center gap-2 text-base font-bold text-amber-300">
                   <MailPlus className="h-4 w-4 text-amber-400" />
-                  Add Head Manager / Theatre Admin by Gmail
+                  Add Head Manager / Theatre Admin / Canteen Admin by Gmail
                 </h2>
                 <p className="mb-4 text-xs text-slate-400">
                   Enter staff details and Gmail address. When they sign in with Google, they
@@ -1608,17 +1614,51 @@ const filteredBookings = useMemo(() => {
                     className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs font-semibold text-white outline-none focus:border-amber-400"
                   >
                     <option value="admin">Theatre Admin</option>
+                    <option value="canteen_admin">Canteen Admin (Per-Theatre)</option>
                     <option value="manager">Head Manager</option>
                   </select>
 
-                  {staffRole === "admin" && (
-                    <input
-                      type="text"
-                      value={staffTheatre}
-                      onChange={(e) => setStaffTheatre(e.target.value)}
-                      placeholder="Assigned Theatre Name"
-                      className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400 sm:col-span-2"
-                    />
+                  {(staffRole === "admin" || staffRole === "canteen_admin") && (
+                    <div className="space-y-2 sm:col-span-2">
+                      {theatres.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {theatres.map((t) => {
+                            const idStr = String(t._id);
+                            const selected = staffTheatreIds.includes(idStr);
+                            return (
+                              <button
+                                key={t._id}
+                                type="button"
+                                onClick={() => {
+                                  const nextIds = selected
+                                    ? staffTheatreIds.filter((x) => x !== idStr)
+                                    : [...staffTheatreIds, idStr];
+                                  setStaffTheatreIds(nextIds);
+                                  const names = nextIds
+                                    .map((id) => theatres.find((th) => String(th._id) === id)?.theatreName)
+                                    .filter(Boolean);
+                                  setStaffTheatre(names.join(", "));
+                                }}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                                  selected
+                                    ? "border-amber-400 bg-amber-500 text-slate-950"
+                                    : "border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
+                                }`}
+                              >
+                                {t.theatreName}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <input
+                        type="text"
+                        value={staffTheatre}
+                        onChange={(e) => setStaffTheatre(e.target.value)}
+                        placeholder="Assigned Theatre Name (select above or type)"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                      />
+                    </div>
                   )}
 
                   <button
@@ -1631,7 +1671,7 @@ const filteredBookings = useMemo(() => {
                 </form>
               </div>
 
-              <div className="grid gap-6 lg:grid-cols-2">
+              <div className="grid gap-6 lg:grid-cols-3">
                 <div className="rounded-3xl border border-amber-500/30 bg-[#111827] p-6">
                   <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-amber-400">
                     <Crown className="h-4 w-4" /> Head Managers ({activeManagers.length})
@@ -1727,42 +1767,140 @@ const filteredBookings = useMemo(() => {
                     ))}
                   </div>
                 </div>
+
+                <div className="rounded-3xl border border-amber-500/20 bg-[#111827] p-6">
+                  <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-amber-300">
+                    <Popcorn className="h-4 w-4" /> Canteen Admins ({activeCanteenAdmins.length})
+                  </h3>
+                  <div className="space-y-3">
+                    {activeCanteenAdmins.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        No approved Canteen Admins yet. Assign or approve one for each theatre.
+                      </p>
+                    ) : (
+                      activeCanteenAdmins.map((cadm) => (
+                        <div
+                          key={cadm._id}
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-3"
+                        >
+                          <div className="flex items-center gap-3">
+                            <img
+                              src={
+                                cadm.photoUrl ||
+                                `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                  cadm.username || "Canteen"
+                                )}&background=d97706&color=ffffff`
+                              }
+                              alt={cadm.username}
+                              className="h-11 w-11 rounded-full border border-amber-500/40 object-cover"
+                            />
+                            <div>
+                              <p className="text-xs font-bold text-white">{cadm.username}</p>
+                              <p className="text-[11px] text-slate-400">{cadm.email}</p>
+                              <p className="text-[11px] text-amber-300">
+                                Theatre:{" "}
+                                {(cadm.assignedTheatres || [])
+                                  .map((t) => t?.theatreName)
+                                  .filter(Boolean)
+                                  .join(", ") ||
+                                  cadm.theatreName ||
+                                  "Assigned Cinema"}
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            onClick={() => handleChangeUserRole(cadm._id, "user")}
+                            className="flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/15"
+                          >
+                            <UserMinus className="h-3.5 w-3.5" /> Remove
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
               </div>
 
               {requests.length > 0 && (
                 <div className="rounded-3xl border border-slate-800 bg-[#111827] p-6">
                   <h2 className="mb-4 flex items-center gap-2 text-base font-bold text-white">
                     <Crown className="h-4 w-4 text-amber-400" />
-                    Pending Admin Requests ({requests.length})
+                    Pending Admin &amp; Canteen Admin Requests ({requests.length})
                   </h2>
 
                   <div className="grid gap-4 md:grid-cols-2">
-                    {requests.map((reqUser) => (
-                      <div
-                        key={reqUser._id}
-                        className="rounded-2xl border border-amber-500/30 bg-slate-900/90 p-4"
-                      >
-                        <h3 className="text-sm font-bold text-white">{reqUser.username}</h3>
-                        <p className="text-xs text-slate-400">{reqUser.email}</p>
-                        <p className="mt-1 text-xs text-amber-300">
-                          Theatre: <strong>{reqUser.theatreRequestName || "Not specified"}</strong>
-                        </p>
-                        <div className="mt-4 flex gap-2">
-                          <button
-                            onClick={() => handleApproveAdmin(reqUser._id)}
-                            className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-500"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Approve Admin
-                          </button>
-                          <button
-                            onClick={() => handleRejectAdmin(reqUser._id)}
-                            className="flex items-center justify-center gap-1 rounded-xl border border-rose-500/40 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/10"
-                          >
-                            <XCircle className="h-3.5 w-3.5" /> Reject
-                          </button>
+                    {requests.map((reqUser) => {
+                      const isCanteenReq = reqUser.role === "canteen_admin";
+                      const selectedIds = adminTheatreSelection[String(reqUser._id)] ||
+                        (reqUser.assignedTheatres || []).map((t) => String(t?._id || t));
+                      return (
+                        <div
+                          key={reqUser._id}
+                          className="rounded-2xl border border-amber-500/30 bg-slate-900/90 p-4"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm font-bold text-white">{reqUser.username}</h3>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                                isCanteenReq
+                                  ? "bg-amber-500/20 text-amber-300"
+                                  : "bg-rose-500/20 text-rose-300"
+                              }`}
+                            >
+                              {isCanteenReq ? "Canteen Admin" : "Theatre Admin"}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-400">{reqUser.email}</p>
+                          <p className="mt-1 text-xs text-amber-300">
+                            Theatre:{" "}
+                            <strong>{reqUser.theatreRequestName || reqUser.theatreName || "Not specified"}</strong>
+                          </p>
+                          {theatres.length > 0 && (
+                            <div className="mt-2.5 flex flex-wrap gap-1.5">
+                              {theatres.map((t) => {
+                                const active = selectedIds.includes(String(t._id));
+                                return (
+                                  <button
+                                    key={t._id}
+                                    type="button"
+                                    onClick={() =>
+                                      toggleAdminTheatreSelection(
+                                        reqUser._id,
+                                        t._id,
+                                        reqUser.theatreRequestName || ""
+                                      )
+                                    }
+                                    className={`rounded-lg border px-2 py-1 text-[10px] font-bold transition ${
+                                      active
+                                        ? "border-amber-400 bg-amber-500 text-slate-950"
+                                        : "border-slate-700 bg-slate-950 text-slate-300"
+                                    }`}
+                                  >
+                                    {t.theatreName}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <div className="mt-4 flex gap-2">
+                            <button
+                              onClick={() => handleApproveAdmin(reqUser._id)}
+                              className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />{" "}
+                              {isCanteenReq ? "Approve Canteen Admin" : "Approve Admin"}
+                            </button>
+                            <button
+                              onClick={() => handleRejectAdmin(reqUser._id)}
+                              className="flex items-center justify-center gap-1 rounded-xl border border-rose-500/40 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/10"
+                            >
+                              <XCircle className="h-3.5 w-3.5" /> Reject
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1817,23 +1955,60 @@ const filteredBookings = useMemo(() => {
                   <Users className="h-4 w-4" /> Registered Customers ({regularCustomers.length})
                 </h3>
                 <div className="max-h-80 space-y-2.5 overflow-y-auto pr-1">
-                  {regularCustomers.map((cust) => (
-                    <div
-                      key={cust._id}
-                      className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/80 p-3"
-                    >
-                      <div>
-                        <p className="text-xs font-bold text-white">{cust.username}</p>
-                        <p className="text-[11px] text-slate-400">{cust.email}</p>
-                      </div>
-                      <button
-                        onClick={() => handleChangeUserRole(cust._id, "admin")}
-                        className="flex items-center gap-1 rounded-lg border border-amber-500/40 px-2.5 py-1.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/15"
+                  {regularCustomers.map((cust) => {
+                    const selectedIds = adminTheatreSelection[String(cust._id)] || [];
+                    return (
+                      <div
+                        key={cust._id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-3"
                       >
-                        <UserCheck className="h-3.5 w-3.5" /> Make Admin
-                      </button>
-                    </div>
-                  ))}
+                        <div>
+                          <p className="text-xs font-bold text-white">{cust.username}</p>
+                          <p className="text-[11px] text-slate-400">{cust.email}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {theatres.length > 0 && (
+                            <select
+                              value={selectedIds[0] || ""}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const tObj = theatres.find((t) => String(t._id) === val);
+                                setAdminTheatreSelection((prev) => ({
+                                  ...prev,
+                                  [String(cust._id)]: val ? [val] : [],
+                                }));
+                                setAdminTheatreNameDraft((prev) => ({
+                                  ...prev,
+                                  [String(cust._id)]: tObj?.theatreName || "",
+                                }));
+                              }}
+                              aria-label={`Assign theatre for ${cust.username}`}
+                              className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-slate-200"
+                            >
+                              <option value="">-- Select Theatre --</option>
+                              {theatres.map((t) => (
+                                <option key={t._id} value={t._id}>
+                                  {t.theatreName}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <button
+                            onClick={() => handleChangeUserRole(cust._id, "admin")}
+                            className="flex items-center gap-1 rounded-lg border border-amber-500/40 px-2.5 py-1.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/15"
+                          >
+                            <UserCheck className="h-3.5 w-3.5" /> Make Admin
+                          </button>
+                          <button
+                            onClick={() => handleChangeUserRole(cust._id, "canteen_admin")}
+                            className="flex items-center gap-1 rounded-lg border border-emerald-500/40 px-2.5 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/15"
+                          >
+                            <Popcorn className="h-3.5 w-3.5" /> Make Canteen Admin
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>

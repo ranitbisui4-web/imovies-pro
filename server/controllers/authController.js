@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { OAuth2Client } = require("google-auth-library");
+const Theatre = require("../models/Theatre");
 const User = require("../models/User");
 const Notification = require("../models/Notification");
 
@@ -25,6 +26,9 @@ const formatUser = (user) => ({
   isApproved: user.isApproved,
   theatreName: user.theatreName || user.theatreRequestName || "",
   theatreRequestName: user.theatreRequestName || "",
+  assignedTheatres: Array.isArray(user.assignedTheatres)
+    ? user.assignedTheatres.map((t) => (t?._id ? String(t._id) : String(t)))
+    : [],
 });
 
 exports.register = async (req, res) => {
@@ -159,16 +163,17 @@ exports.assignRoleByEmail = async (req, res) => {
       photoUrl = "",
       govtId = "",
       theatreName = "",
+      assignedTheatres = [],
     } = req.body;
 
     const cleanEmail = String(email || "").trim().toLowerCase();
-    const validRoles = ["user", "admin", "manager"];
+    const validRoles = ["user", "admin", "canteen_admin", "manager"];
 
     if (!cleanEmail || !cleanEmail.includes("@")) {
       return res.status(400).json({ message: "Please enter a valid Gmail / email address." });
     }
     if (!validRoles.includes(role)) {
-      return res.status(400).json({ message: "Role must be user, admin, or manager." });
+      return res.status(400).json({ message: "Role must be user, admin, canteen_admin, or manager." });
     }
     if (req.user.email === cleanEmail && role !== "manager") {
       return res.status(400).json({ message: "You cannot remove your own Head Manager role." });
@@ -178,8 +183,21 @@ exports.assignRoleByEmail = async (req, res) => {
     const cleanPhone = String(phone || "").trim();
     const cleanPhoto = String(photoUrl || "").trim();
     const cleanGovtId = String(govtId || "").trim();
-    const cleanTheatre = String(theatreName || "").trim();
+    const theatreIds = Array.isArray(assignedTheatres)
+      ? assignedTheatres.map((id) => String(id).trim()).filter(Boolean)
+      : [];
 
+    let cleanTheatre = String(theatreName || "").trim();
+    if (!cleanTheatre && theatreIds.length > 0) {
+      const matchedTheatres = await Theatre.find({ _id: { $in: theatreIds } })
+        .select("theatreName")
+        .lean();
+      if (matchedTheatres.length > 0) {
+        cleanTheatre = matchedTheatres.map((t) => t.theatreName).join(", ");
+      }
+    }
+
+    const isTheatreScopedRole = role === "admin" || role === "canteen_admin";
     let user = await User.findOne({ email: cleanEmail });
 
     if (user) {
@@ -190,10 +208,12 @@ exports.assignRoleByEmail = async (req, res) => {
       if (cleanPhoto) user.photoUrl = cleanPhoto;
       if (cleanGovtId) user.govtId = cleanGovtId;
 
-      if (role === "admin") {
+      if (isTheatreScopedRole) {
+        user.assignedTheatres = theatreIds;
         user.theatreName = cleanTheatre || user.theatreName || "Partner Cinema";
         user.theatreRequestName = user.theatreName;
       } else {
+        user.assignedTheatres = [];
         user.theatreName = "";
         user.theatreRequestName = "";
       }
@@ -210,25 +230,32 @@ exports.assignRoleByEmail = async (req, res) => {
         govtId: cleanGovtId,
         role,
         isApproved: true,
-        theatreName: role === "admin" ? cleanTheatre || "Partner Cinema" : "",
-        theatreRequestName: role === "admin" ? cleanTheatre || "Partner Cinema" : "",
+        assignedTheatres: isTheatreScopedRole ? theatreIds : [],
+        theatreName: isTheatreScopedRole ? cleanTheatre || "Partner Cinema" : "",
+        theatreRequestName: isTheatreScopedRole ? cleanTheatre || "Partner Cinema" : "",
       });
     }
 
-    if (role === "admin" || role === "manager") {
+    if (isTheatreScopedRole || role === "manager") {
+      const roleTitle =
+        role === "manager"
+          ? "Head Manager"
+          : role === "canteen_admin"
+          ? "Canteen Admin"
+          : "Theatre Admin";
       await Notification.create({
         recipientRole: role,
         recipientUser: user._id,
         type: "admin_approved",
-        title: `Assigned as ${role === "manager" ? "Head Manager" : "Theatre Admin"}`,
-        message: `You have been granted ${role.toUpperCase()} access${
+        title: `Assigned as ${roleTitle}`,
+        message: `You have been granted ${roleTitle} access${
           user.theatreName ? ` for ${user.theatreName}` : ""
         }.`,
       });
     }
 
     res.json({
-      message: `${user.username} (${cleanEmail}) is now ${role.toUpperCase()}.`,
+      message: `${user.username} (${cleanEmail}) is now ${role.replace("_", " ").toUpperCase()}.`,
       user: formatUser(user),
     });
   } catch (err) {

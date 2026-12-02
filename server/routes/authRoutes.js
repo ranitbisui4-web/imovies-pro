@@ -42,6 +42,68 @@ router.delete("/profile", protect, async (req, res) => {
   }
 });
 
+// Request Canteen Admin role for a specific theatre (requires Head Manager approval)
+router.post("/request-canteen-admin", protect, async (req, res) => {
+  try {
+    if (req.user.role === "manager" || (req.user.role === "admin" && req.user.isApproved)) {
+      return res.status(400).json({ message: "You already have elevated theatre management access." });
+    }
+    const { theatreId = "", theatreName = "" } = req.body;
+    const Theatre = require("../models/Theatre");
+    let resolvedTheatreId = null;
+    let resolvedTheatreName = String(theatreName || "").trim();
+
+    if (theatreId) {
+      const theatreDoc = await Theatre.findById(theatreId).select("_id theatreName").lean();
+      if (!theatreDoc) return res.status(404).json({ message: "Selected theatre not found." });
+      resolvedTheatreId = theatreDoc._id;
+      resolvedTheatreName = theatreDoc.theatreName;
+    }
+    if (!resolvedTheatreName) {
+      return res.status(400).json({ message: "Please select the theatre you want to manage." });
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      req.user._id,
+      {
+        role: "canteen_admin",
+        isApproved: false,
+        theatreRequestName: resolvedTheatreName,
+        theatreName: resolvedTheatreName,
+        assignedTheatres: resolvedTheatreId ? [resolvedTheatreId] : [],
+      },
+      { new: true }
+    ).select("-password");
+
+    await Notification.create({
+      recipientRole: "manager",
+      recipientUser: null,
+      type: "pending_admin",
+      title: "New Canteen Admin Request",
+      message: `${updated.username} (${updated.email}) requested Canteen Admin access for ${resolvedTheatreName}.`,
+    });
+
+    res.json({
+      message: `Canteen Admin request submitted for ${resolvedTheatreName}. Awaiting Head Manager approval.`,
+      user: {
+        id: updated._id,
+        username: updated.username,
+        email: updated.email,
+        phone: updated.phone || "",
+        photoUrl: updated.photoUrl || "",
+        govtId: updated.govtId || "",
+        role: updated.role,
+        isApproved: updated.isApproved,
+        theatreName: updated.theatreName || "",
+        theatreRequestName: updated.theatreRequestName || "",
+        assignedTheatres: (updated.assignedTheatres || []).map(String),
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 // Change password while logged in (User, Admin, or Manager)
 router.put("/change-password", protect, async (req, res) => {
   try {
@@ -75,7 +137,7 @@ router.post("/forgot-password", async (req, res) => {
     if (!user) {
       return res.status(404).json({ message: "No account found with that email." });
     }
-    if (user.role === "admin" || user.role === "manager") {
+    if (user.role === "admin" || user.role === "canteen_admin" || user.role === "manager") {
       return res.status(403).json({
         message: "Admin and Manager passwords cannot be reset here. Contact your Head Manager.",
       });

@@ -286,9 +286,9 @@ const ProfileSettings = () => {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-black text-white">{user?.username}</h1>
-              {(user?.role === "admin" || user?.role === "manager") && (
+              {(user?.role === "admin" || user?.role === "canteen_admin" || user?.role === "manager") && (
                 <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                  {user.role === "manager" ? "Head Manager" : "Cinema Admin"}
+                  {user.role === "manager" ? "Head Manager" : user.role === "canteen_admin" ? "Canteen Admin" : "Cinema Admin"}
                 </span>
               )}
             </div>

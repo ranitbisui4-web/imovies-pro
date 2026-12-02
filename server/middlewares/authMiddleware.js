@@ -45,4 +45,22 @@ const managerOnly = (req, res, next) => {
   next();
 };
 
-module.exports = { protect, adminOnly, managerOnly };
+const canteenAdminOnly = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ message: "Not authorized" });
+  }
+  if (req.user.role === "manager") {
+    return next();
+  }
+  if (req.user.role === "admin" || req.user.role === "canteen_admin") {
+    if (!req.user.isApproved) {
+      return res.status(403).json({
+        message: "Your Canteen/Theatre Admin account is awaiting Manager approval.",
+      });
+    }
+    return next();
+  }
+  return res.status(403).json({ message: "Approved Canteen Admin, Theatre Admin, or Manager access required" });
+};
+
+module.exports = { protect, adminOnly, managerOnly, canteenAdminOnly };
