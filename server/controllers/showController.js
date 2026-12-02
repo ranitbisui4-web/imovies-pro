@@ -168,12 +168,15 @@ exports.applyShowDelay = async (req, res) => {
         });
       }
     }
-    targetShow.delayMinutes = delayMins;
-    targetShow.delayReason = reason;
     const originalBreak = targetShow.breakDurationMinutes ?? 20;
     const recoveredBreak = Math.max(5, originalBreak - Math.ceil(delayMins / 2));
-    targetShow.breakDurationMinutes = recoveredBreak;
-    await targetShow.save();
+    await Show.findByIdAndUpdate(targetShow._id, {
+      $set: {
+        delayMinutes: delayMins,
+        delayReason: reason,
+        breakDurationMinutes: recoveredBreak,
+      },
+    });
     const affectedShowIds = [targetShow._id];
     let remainingSlip = Math.max(0, delayMins - (originalBreak - recoveredBreak));
     const allSameScreenShows = await Show.find({
@@ -191,10 +194,13 @@ exports.applyShowDelay = async (req, res) => {
       const breakTrim = Math.min(remainingSlip, Math.max(0, nextBreak - 5));
       const adjustedBreak = nextBreak - breakTrim;
       const netShift = Math.max(0, remainingSlip - breakTrim);
-      nextShow.breakDurationMinutes = adjustedBreak;
-      nextShow.delayMinutes = netShift;
-      nextShow.delayReason = `Adjusted after ${targetShow.movie?.movieName || "earlier show"} delay (${reason})`;
-      await nextShow.save();
+      await Show.findByIdAndUpdate(nextShow._id, {
+        $set: {
+          breakDurationMinutes: adjustedBreak,
+          delayMinutes: netShift,
+          delayReason: `Adjusted after ${targetShow.movie?.movieName || "earlier show"} delay (${reason})`,
+        },
+      });
       affectedShowIds.push(nextShow._id);
       remainingSlip = netShift;
     }

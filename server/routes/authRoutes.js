@@ -184,8 +184,15 @@ router.post("/recover-email", async (req, res) => {
     if (!user) {
       return res.status(404).json({ message: "No matching account found." });
     }
+    const [localPart = "", domainPart = ""] = String(user.email || "").split("@");
+    const maskedLocal =
+      localPart.length <= 2
+        ? `${localPart[0] || "*"}***`
+        : `${localPart.slice(0, 2)}***${localPart.slice(-1)}`;
+    const maskedEmail = domainPart ? `${maskedLocal}@${domainPart}` : maskedLocal;
     res.json({
-      email: user.email,
+      email: maskedEmail,
+      maskedEmail,
       username: user.username,
     });
   } catch (err) {

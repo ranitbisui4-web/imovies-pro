@@ -88,8 +88,11 @@ const Login = () => {
     setInfoMsg("");
     try {
       const { data } = await api.post("/auth/recover-email", { query: recKey });
-      setInfoMsg(`Account found for ${data.username}: ${data.email}`);
-      setEmail(data.email);
+      const shownEmail = data.maskedEmail || data.email;
+      setInfoMsg(`Account found for ${data.username}: ${shownEmail}`);
+      if (shownEmail && !shownEmail.includes("***")) {
+        setEmail(shownEmail);
+      }
       setRecoveryMode(null);
     } catch (err) {
       setError(err.response?.data?.message || "Account lookup failed");

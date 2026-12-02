@@ -8,6 +8,7 @@ const connectDB = require("./config/db");
 const Show = require("./models/Show");
 const Theatre = require("./models/Theatre");
 const User = require("./models/User");
+const { atomicLockSeats } = require("./controllers/paymentController");
 
 const authRoutes = require("./routes/authRoutes");
 const managerRoutes = require("./routes/managerRoutes");
@@ -130,40 +131,13 @@ io.on("connection", (socket) => {
 
   socket.on("lock_seats", async ({ showId, seats, lockToken = "" }) => {
     try {
-      if (!socket.userId) return;
-      const show = await Show.findById(showId);
-      if (!show) return;
-      const now = new Date();
-      const base = new Date(`${show.showdate}T${show.showtime}:00`);
-      if (!Number.isNaN(base.getTime())) {
-        const effectiveStart = new Date(
-          base.getTime() + (Number(show.delayMinutes) || 0) * 60 * 1000
-        );
-        if (now > effectiveStart) return;
-      }
-
-      const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
-      const userId = socket.userId;
-
-      let activeLocks = (show.lockedSeats || []).filter(
-        (l) => new Date(l.expiresAt) > now && l.userId !== userId
-      );
-
-      for (const seatId of seats || []) {
-        const takenByOther =
-          activeLocks.some((l) => l.seatId === seatId) || show.bookedSeats.includes(seatId);
-        if (!takenByOther) {
-          activeLocks.push({ seatId, userId, lockToken, expiresAt });
-        }
-      }
-
-      show.lockedSeats = activeLocks;
-      await show.save();
-
-      io.to(`show:${showId}`).emit("seats_updated", {
+      if (!socket.userId || !showId || !Array.isArray(seats) || seats.length === 0) return;
+      await atomicLockSeats({
         showId,
-        bookedSeats: show.bookedSeats,
-        lockedSeats: show.lockedSeats,
+        seats,
+        requesterId: socket.userId,
+        lockToken,
+        io,
       });
     } catch (err) {
       console.error("Socket lock_seats error:", err.message);

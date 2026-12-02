@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
-const Show = require("../models/Show");
 const {
+  pruneExpiredLocks,
   lockSeats,
   releaseSeats,
   createPaymentOrder,
@@ -13,31 +13,13 @@ const { protect } = require("../middlewares/authMiddleware");
 router.post("/create-order", protect, createPaymentOrder);
 router.post("/verify", protect, verifyPayment);
 
-// Seat state lookup (prunes expired TTL locks before returning)
+// Seat state lookup (atomically prunes expired TTL locks before returning)
 router.get("/shows/:showId/seat-state", protect, async (req, res) => {
   try {
     const io = req.app.get("io");
-    const now = new Date();
-    const show = await Show.findById(req.params.showId);
+    const show = await pruneExpiredLocks(req.params.showId, io, { populate: false });
     if (!show) {
       return res.status(404).json({ message: "Showtime not found." });
-    }
-
-    const prevCount = (show.lockedSeats || []).length;
-    show.lockedSeats = (show.lockedSeats || []).filter(
-      (lock) => new Date(lock.expiresAt) > now
-    );
-
-    if (show.lockedSeats.length !== prevCount) {
-      await show.save();
-      if (io) {
-        io.to(`show:${show._id}`).emit("seats_updated", {
-          showId: String(show._id),
-          bookedSeats: show.bookedSeats || [],
-          lockedSeats: show.lockedSeats || [],
-          releasedSeats: show.releasedSeats || [],
-        });
-      }
     }
 
     return res.json({

@@ -63,8 +63,10 @@ const upgradeRefundIfRebooked = async (show, claimedSeats, io) => {
   const matchedEntries = show.releasedSeats.filter((r) => claimedSeats.includes(r.seatId));
   if (matchedEntries.length === 0) return;
 
-  show.releasedSeats = show.releasedSeats.filter((r) => !claimedSeats.includes(r.seatId));
-  await show.save();
+  await Show.updateOne(
+    { _id: show._id },
+    { $pull: { releasedSeats: { seatId: { $in: claimedSeats } } } }
+  );
 
   const bookingIds = Array.from(
     new Set(matchedEntries.map((m) => String(m.previousBookingId || "")).filter(Boolean))
@@ -268,16 +270,21 @@ exports.cancelBooking = async (req, res) => {
         releasedAt: new Date(),
       }));
 
-      show.bookedSeats = (show.bookedSeats || []).filter((s) => !booking.seats.includes(s));
-      show.releasedSeats = [...(show.releasedSeats || []), ...releasedEntries];
-      await show.save();
+      const updatedShow = await Show.findOneAndUpdate(
+        { _id: show._id },
+        {
+          $pull: { bookedSeats: { $in: booking.seats || [] } },
+          $push: { releasedSeats: { $each: releasedEntries } },
+        },
+        { new: true }
+      );
 
       const io = req.app.get("io");
-      if (io) {
+      if (io && updatedShow) {
         io.to(`show:${show._id}`).emit("seats_updated", {
           showId: show._id.toString(),
-          bookedSeats: show.bookedSeats,
-          lockedSeats: show.lockedSeats,
+          bookedSeats: updatedShow.bookedSeats,
+          lockedSeats: updatedShow.lockedSeats,
         });
       }
     }
