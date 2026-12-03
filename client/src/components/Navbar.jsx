@@ -13,6 +13,7 @@ import {
   Bell,
   Popcorn,
   UserCog,
+  Users,
   ChevronDown,
   User,
 } from "lucide-react";
@@ -30,6 +31,7 @@ const getScreenLabel = (pathname) => {
   if (pathname === "/profile") return "Profile & Settings";
   if (pathname === "/favorites") return "Watchlist";
   if (pathname === "/admin") return "Admin Panel";
+  if (pathname === "/customers") return "Registered Customers";
   if (pathname === "/login") return "Sign In";
   if (pathname === "/register") return "Create Account";
   return "iMovies Pro";
@@ -303,13 +305,22 @@ const Navbar = () => {
                         Watchlist
                       </Link>
                       {(user.role === "admin" || user.role === "manager") && (
-                        <Link
-                          to="/admin"
-                          className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/10"
-                        >
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                          {user.role === "manager" ? "Manager Console" : "Admin Panel"}
-                        </Link>
+                        <>
+                          <Link
+                            to="/admin"
+                            className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/10"
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            {user.role === "manager" ? "Manager Console" : "Admin Panel"}
+                          </Link>
+                          <Link
+                            to="/customers"
+                            className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-sky-300 transition hover:bg-sky-500/10"
+                          >
+                            <Users className="h-3.5 w-3.5" />
+                            Registered Customers
+                          </Link>
+                        </>
                       )}
                       {user.role === "canteen_admin" && (
                         <Link

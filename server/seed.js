@@ -1,4 +1,4 @@
-﻿require("dotenv").config();
+require("dotenv").config();
 const bcrypt = require("bcryptjs");
 const connectDB = require("./config/db");
 const User = require("./models/User");
@@ -30,6 +30,7 @@ const seedData = async () => {
     password: managerPassword,
     role: "manager",
     isApproved: true,
+    emailVerified: true,
   });
 
   // 2. Create Cinema Admin account (approved by Manager)
@@ -39,6 +40,7 @@ const seedData = async () => {
     password: adminPassword,
     role: "admin",
     isApproved: true,
+    emailVerified: true,
   });
 
   // 3. Create Demo Customer account
@@ -48,6 +50,7 @@ const seedData = async () => {
     password: userPassword,
     role: "user",
     isApproved: true,
+    emailVerified: true,
   });
 
   const movies = await Movie.insertMany([

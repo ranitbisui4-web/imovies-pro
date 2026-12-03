@@ -4,6 +4,7 @@ const Show = require("../models/Show");
 const Theatre = require("../models/Theatre");
 const Notification = require("../models/Notification");
 const { sendBookingConfirmation } = require("../utils/sendBookingConfirmation");
+const { getSeatPrice, validateSeatsForTheatre } = require("../utils/seatLayout");
 
 const escapeRegex = (val) => String(val || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -19,33 +20,6 @@ const getAllowedTheatreNamesForAdmin = async (user) => {
   if (queryOr.length === 0) return [];
   const theatres = await Theatre.find({ $or: queryOr }).select("theatreName").lean();
   return theatres.map((t) => t.theatreName).filter(Boolean);
-};
-
-const getSeatPrice = (seatId, theatre) => {
-  if (!theatre) return 200;
-  if (seatId.startsWith("B")) return theatre.balconySeatPrice;
-  if (seatId.startsWith("M")) return theatre.middleSeatPrice;
-  return theatre.lowerSeatPrice;
-};
-
-const validateSeatsForTheatre = (seats, theatre) => {
-  const uniqueSeats = Array.from(new Set((seats || []).map((s) => String(s).trim()).filter(Boolean)));
-  if (uniqueSeats.length === 0) return { valid: false, seats: [] };
-
-  const counts = {
-    B: Number(theatre?.balconySeatCount) || 20,
-    M: Number(theatre?.middleSeatCount) || 30,
-    L: Number(theatre?.lowerSeatCount) || 20,
-  };
-
-  for (const seatId of uniqueSeats) {
-    const match = seatId.match(/^([BML])(\d+)$/);
-    if (!match) return { valid: false, seats: [] };
-    const tier = match[1];
-    const num = Number(match[2]);
-    if (num < 1 || num > counts[tier]) return { valid: false, seats: [] };
-  }
-  return { valid: true, seats: uniqueSeats };
 };
 
 const getShowStartDateTime = (show) => {

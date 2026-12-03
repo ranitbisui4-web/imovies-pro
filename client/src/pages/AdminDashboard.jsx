@@ -43,6 +43,12 @@ import {
 } from "lucide-react";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import {
+  TIER_META,
+  buildTierRows,
+  getTheatreSeatTiers,
+  normalizeSeatOrientation,
+} from "../utils/seatLayout";
 
 const GENRE_OPTIONS = [
   "Action",
@@ -105,12 +111,21 @@ const EMPTY_THEATRE = {
   city: "",
   location: "",
   screens: 3,
-  balconySeatPrice: 280,
-  middleSeatPrice: 190,
-  lowerSeatPrice: 130,
+  blackDiamondSeatPrice: 450,
+  platinumSeatPrice: 320,
+  goldenSeatPrice: 220,
+  silverSeatPrice: 140,
+  blackDiamondSeatCount: 12,
+  platinumSeatCount: 20,
+  goldenSeatCount: 30,
+  silverSeatCount: 20,
+  balconySeatPrice: 320,
+  middleSeatPrice: 220,
+  lowerSeatPrice: 140,
   balconySeatCount: 20,
   middleSeatCount: 30,
   lowerSeatCount: 20,
+  seatOrientation: normalizeSeatOrientation({}),
   isActive: true,
 };
 
@@ -272,6 +287,21 @@ const AdminDashboard = () => {
   const [savingTheatre, setSavingTheatre] = useState(false);
   const [theatreActiveOverrides, setTheatreActiveOverrides] = useState({});
 
+  // Per-Theatre Seat Orientation & Tiers Modal state
+  const [orientationTheatre, setOrientationTheatre] = useState(null);
+  const [orientationDraft, setOrientationDraft] = useState(null);
+  const [savingOrientation, setSavingOrientation] = useState(false);
+
+  // Per-Theatre Canteen Staff management (Manager + Approved Theatre Admin)
+  const [canteenStaff, setCanteenStaff] = useState([]);
+  const [canteenForm, setCanteenForm] = useState({
+    username: "",
+    email: "",
+    phone: "",
+    theatreId: "",
+  });
+  const [savingCanteenStaff, setSavingCanteenStaff] = useState(false);
+
   // Cities state
   const [newCityName, setNewCityName] = useState("");
   const [newCityState, setNewCityState] = useState("");
@@ -372,6 +402,13 @@ const AdminDashboard = () => {
         ...prev,
         city: prev.city || cityList[0]?.name || "",
       }));
+
+      if (isApprovedAdmin) {
+        const canteenRes = await api
+          .get("/manager/canteen-admins")
+          .catch(() => ({ data: [] }));
+        setCanteenStaff(Array.isArray(canteenRes.data) ? canteenRes.data : []);
+      }
 
       if (isManager) {
         const [reqRes, usersRes] = await Promise.all([
@@ -690,30 +727,53 @@ const AdminDashboard = () => {
       return;
     }
 
-    const balcony = Number(theatreForm.balconySeatPrice);
-    const middle = Number(theatreForm.middleSeatPrice);
-    const lower = Number(theatreForm.lowerSeatPrice);
+    const blackDiamond = Number(theatreForm.blackDiamondSeatPrice);
+    const platinum = Number(theatreForm.platinumSeatPrice);
+    const golden = Number(theatreForm.goldenSeatPrice);
+    const silver = Number(theatreForm.silverSeatPrice);
 
     if (
-      !Number.isFinite(balcony) ||
-      !Number.isFinite(middle) ||
-      !Number.isFinite(lower) ||
-      balcony <= 0 ||
-      middle <= 0 ||
-      lower <= 0
+      !Number.isFinite(blackDiamond) ||
+      !Number.isFinite(platinum) ||
+      !Number.isFinite(golden) ||
+      !Number.isFinite(silver) ||
+      blackDiamond <= 0 ||
+      platinum <= 0 ||
+      golden <= 0 ||
+      silver <= 0
     ) {
-      setTheatreFormError("All tier ticket prices (Balcony, Middle, Lower) must be greater than ₹0.");
+      setTheatreFormError(
+        "All tier ticket prices (Black Diamond, Platinum, Golden, Silver) must be greater than ₹0."
+      );
       return;
     }
+
+    const payload = {
+      ...theatreForm,
+      blackDiamondSeatPrice: blackDiamond,
+      platinumSeatPrice: platinum,
+      goldenSeatPrice: golden,
+      silverSeatPrice: silver,
+      blackDiamondSeatCount: Math.max(0, Number(theatreForm.blackDiamondSeatCount) || 0),
+      platinumSeatCount: Math.max(0, Number(theatreForm.platinumSeatCount) || 0),
+      goldenSeatCount: Math.max(0, Number(theatreForm.goldenSeatCount) || 0),
+      silverSeatCount: Math.max(0, Number(theatreForm.silverSeatCount) || 0),
+      balconySeatPrice: platinum,
+      middleSeatPrice: golden,
+      lowerSeatPrice: silver,
+      balconySeatCount: Math.max(0, Number(theatreForm.platinumSeatCount) || 0),
+      middleSeatCount: Math.max(0, Number(theatreForm.goldenSeatCount) || 0),
+      lowerSeatCount: Math.max(0, Number(theatreForm.silverSeatCount) || 0),
+    };
 
     setSavingTheatre(true);
     try {
       if (editingTheatreId) {
-        await api.put(`/theatres/${editingTheatreId}`, theatreForm);
+        await api.put(`/theatres/${editingTheatreId}`, payload);
         notify(`Updated theatre "${theatreForm.theatreName}".`);
         setEditingTheatreId(null);
       } else {
-        await api.post("/theatres", theatreForm);
+        await api.post("/theatres", payload);
         notify(`Added theatre "${theatreForm.theatreName}".`);
       }
       setTheatreForm({ ...EMPTY_THEATRE, city: cities[0]?.name || "" });
@@ -726,42 +786,135 @@ const AdminDashboard = () => {
     }
   };
 
+  const buildTheatreDraft = (t, overrides = {}) => ({
+    theatreName: t.theatreName || "",
+    city: t.city || cities[0]?.name || "",
+    location: t.location || "",
+    screens: t.screens || 3,
+    blackDiamondSeatPrice: t.blackDiamondSeatPrice ?? 450,
+    platinumSeatPrice: t.platinumSeatPrice ?? t.balconySeatPrice ?? 320,
+    goldenSeatPrice: t.goldenSeatPrice ?? t.middleSeatPrice ?? 220,
+    silverSeatPrice: t.silverSeatPrice ?? t.lowerSeatPrice ?? 140,
+    blackDiamondSeatCount: t.blackDiamondSeatCount ?? 12,
+    platinumSeatCount: t.platinumSeatCount ?? t.balconySeatCount ?? 20,
+    goldenSeatCount: t.goldenSeatCount ?? t.middleSeatCount ?? 30,
+    silverSeatCount: t.silverSeatCount ?? t.lowerSeatCount ?? 20,
+    balconySeatPrice: t.platinumSeatPrice ?? t.balconySeatPrice ?? 320,
+    middleSeatPrice: t.goldenSeatPrice ?? t.middleSeatPrice ?? 220,
+    lowerSeatPrice: t.silverSeatPrice ?? t.lowerSeatPrice ?? 140,
+    balconySeatCount: t.platinumSeatCount ?? t.balconySeatCount ?? 20,
+    middleSeatCount: t.goldenSeatCount ?? t.middleSeatCount ?? 30,
+    lowerSeatCount: t.silverSeatCount ?? t.lowerSeatCount ?? 20,
+    seatOrientation: normalizeSeatOrientation(t.seatOrientation),
+    isActive: theatreActiveOverrides[t._id] ?? t.isActive ?? true,
+    ...overrides,
+  });
+
   const startEditTheatre = (t) => {
     setEditingTheatreId(t._id);
     setTheatreFormError("");
-    setTheatreForm({
-      theatreName: t.theatreName || "",
-      city: t.city || cities[0]?.name || "",
-      location: t.location || "",
-      screens: t.screens || 3,
-      balconySeatPrice: t.balconySeatPrice ?? 280,
-      middleSeatPrice: t.middleSeatPrice ?? 190,
-      lowerSeatPrice: t.lowerSeatPrice ?? 130,
-      balconySeatCount: t.balconySeatCount ?? 20,
-      middleSeatCount: t.middleSeatCount ?? 30,
-      lowerSeatCount: t.lowerSeatCount ?? 20,
-      isActive: theatreActiveOverrides[t._id] ?? t.isActive ?? true,
-    });
+    setTheatreForm(buildTheatreDraft(t));
     setIsTheatreModalOpen(true);
   };
 
   const handleDuplicateTheatre = (t) => {
     setEditingTheatreId(null);
     setTheatreFormError("");
-    setTheatreForm({
-      theatreName: `${t.theatreName} (Copy)`,
-      city: t.city || cities[0]?.name || "",
-      location: t.location || "",
-      screens: t.screens || 3,
-      balconySeatPrice: t.balconySeatPrice ?? 280,
-      middleSeatPrice: t.middleSeatPrice ?? 190,
-      lowerSeatPrice: t.lowerSeatPrice ?? 130,
-      balconySeatCount: t.balconySeatCount ?? 20,
-      middleSeatCount: t.middleSeatCount ?? 30,
-      lowerSeatCount: t.lowerSeatCount ?? 20,
-      isActive: true,
-    });
+    setTheatreForm(buildTheatreDraft(t, { theatreName: `${t.theatreName} (Copy)`, isActive: true }));
     setIsTheatreModalOpen(true);
+  };
+
+  const openOrientationModal = (t) => {
+    setOrientationTheatre(t);
+    const orientation = normalizeSeatOrientation(t.seatOrientation);
+    setOrientationDraft({
+      seatOrientation: orientation,
+      blackDiamondSeatPrice: t.blackDiamondSeatPrice ?? 450,
+      platinumSeatPrice: t.platinumSeatPrice ?? t.balconySeatPrice ?? 320,
+      goldenSeatPrice: t.goldenSeatPrice ?? t.middleSeatPrice ?? 220,
+      silverSeatPrice: t.silverSeatPrice ?? t.lowerSeatPrice ?? 140,
+      blackDiamondSeatCount: t.blackDiamondSeatCount ?? 12,
+      platinumSeatCount: t.platinumSeatCount ?? t.balconySeatCount ?? 20,
+      goldenSeatCount: t.goldenSeatCount ?? t.middleSeatCount ?? 30,
+      silverSeatCount: t.silverSeatCount ?? t.lowerSeatCount ?? 20,
+    });
+  };
+
+  const moveTierOrder = (tierKey, delta) => {
+    if (!orientationDraft) return;
+    const order = [...orientationDraft.seatOrientation.tierOrder];
+    const idx = order.indexOf(tierKey);
+    const targetIdx = idx + delta;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= order.length) return;
+    [order[idx], order[targetIdx]] = [order[targetIdx], order[idx]];
+    setOrientationDraft((prev) => ({
+      ...prev,
+      seatOrientation: { ...prev.seatOrientation, tierOrder: order },
+    }));
+  };
+
+  const handleSaveOrientation = async (e) => {
+    e.preventDefault();
+    if (!orientationTheatre || !orientationDraft) return;
+    setSavingOrientation(true);
+    try {
+      const payload = {
+        ...orientationDraft,
+        seatOrientation: normalizeSeatOrientation(orientationDraft.seatOrientation),
+      };
+      const { data } = await api.patch(
+        `/theatres/${orientationTheatre._id}/seat-orientation`,
+        payload
+      );
+      setTheatres((prev) =>
+        prev.map((item) => (item._id === orientationTheatre._id ? data : item))
+      );
+      notify(`Updated seat orientation for "${orientationTheatre.theatreName}".`);
+      setOrientationTheatre(null);
+      setOrientationDraft(null);
+    } catch (err) {
+      notify(err.response?.data?.message || "Failed to save seat orientation.");
+    } finally {
+      setSavingOrientation(false);
+    }
+  };
+
+  const handleAddCanteenStaff = async (e) => {
+    e.preventDefault();
+    const targetTheatreId = canteenForm.theatreId || allowedTheatres[0]?._id || "";
+    if (!canteenForm.email.trim() || !targetTheatreId) {
+      notify("Please enter staff email and choose a theatre.");
+      return;
+    }
+    setSavingCanteenStaff(true);
+    try {
+      const { data } = await api.post("/manager/canteen-admins", {
+        username: canteenForm.username,
+        email: canteenForm.email,
+        phone: canteenForm.phone,
+        theatreId: targetTheatreId,
+      });
+      notify(data.message || "Canteen Admin added.");
+      setCanteenForm({ username: "", email: "", phone: "", theatreId: targetTheatreId });
+      await loadAll();
+    } catch (err) {
+      notify(err.response?.data?.message || "Failed to add Canteen Admin.");
+    } finally {
+      setSavingCanteenStaff(false);
+    }
+  };
+
+  const handleRemoveCanteenStaff = async (staffMember) => {
+    if (!window.confirm(`Remove ${staffMember.username || staffMember.email} from Canteen Admin?`)) {
+      return;
+    }
+    try {
+      const { data } = await api.delete(`/manager/canteen-admins/${staffMember._id}`);
+      notify(data.message || "Canteen Admin removed.");
+      await loadAll();
+    } catch (err) {
+      notify(err.response?.data?.message || "Failed to remove Canteen Admin.");
+    }
   };
 
   const handleToggleTheatreStatus = async (t) => {
@@ -1346,7 +1499,6 @@ const filteredBookings = useMemo(() => {
   const activeManagers = allUsers.filter((u) => u.role === "manager");
   const activeAdmins = allUsers.filter((u) => u.role === "admin" && u.isApproved);
   const activeCanteenAdmins = allUsers.filter((u) => u.role === "canteen_admin" && u.isApproved);
-  const regularCustomers = allUsers.filter((u) => u.role === "user");
 
   const batchDaysCount = getDateRangeList(
     quickScheduleForm.startDate,
@@ -1360,8 +1512,9 @@ const filteredBookings = useMemo(() => {
     ...(isManager
       ? [{ id: "approvals", label: `Approvals, Team & Cities (${requests.length})`, icon: Crown }]
       : []),
+    { id: "canteen_staff", label: `Canteen Staff (${canteenStaff.length})`, icon: Popcorn },
     { id: "movies", label: "Movies & Trailers", icon: Film },
-    { id: "theatres", label: "Theatres", icon: Building2 },
+    { id: "theatres", label: "Theatres & Seat Layout", icon: Building2 },
     { id: "shows", label: "Shows & Delay Control", icon: CalendarClock },
     { id: "banners", label: "Hero Banners", icon: ImageIcon },
     { id: "bookings", label: "All Bookings", icon: Ticket },
@@ -1393,19 +1546,28 @@ const filteredBookings = useMemo(() => {
           </span>
         </div>
 
-        <h1 className="flex items-center gap-2 text-lg font-black tracking-tight text-white sm:text-xl">
-          {isManager ? (
-            <>
-              <Crown className="h-5 w-5 text-amber-400" />
-              Manager <span className="text-rose-500">Governance & Control</span>
-            </>
-          ) : (
-            <>
-              <ShieldCheck className="h-5 w-5 text-rose-500" />
-              Cinema <span className="text-rose-500">Admin Studio</span>
-            </>
-          )}
-        </h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            to="/customers"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/20"
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>Registered Customers &amp; Export</span>
+          </Link>
+          <h1 className="flex items-center gap-2 text-lg font-black tracking-tight text-white sm:text-xl">
+            {isManager ? (
+              <>
+                <Crown className="h-5 w-5 text-amber-400" />
+                Manager <span className="text-rose-500">Governance & Control</span>
+              </>
+            ) : (
+              <>
+                <ShieldCheck className="h-5 w-5 text-rose-500" />
+                Cinema <span className="text-rose-500">Admin Studio</span>
+              </>
+            )}
+          </h1>
+        </div>
       </div>
 
       {/* Compact Interactive KPI Strip */}
@@ -1949,68 +2111,6 @@ const filteredBookings = useMemo(() => {
                   ))}
                 </div>
               </div>
-
-              <div className="rounded-3xl border border-slate-800 bg-[#111827] p-6">
-                <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-sky-300">
-                  <Users className="h-4 w-4" /> Registered Customers ({regularCustomers.length})
-                </h3>
-                <div className="max-h-80 space-y-2.5 overflow-y-auto pr-1">
-                  {regularCustomers.map((cust) => {
-                    const selectedIds = adminTheatreSelection[String(cust._id)] || [];
-                    return (
-                      <div
-                        key={cust._id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-3"
-                      >
-                        <div>
-                          <p className="text-xs font-bold text-white">{cust.username}</p>
-                          <p className="text-[11px] text-slate-400">{cust.email}</p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {theatres.length > 0 && (
-                            <select
-                              value={selectedIds[0] || ""}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                const tObj = theatres.find((t) => String(t._id) === val);
-                                setAdminTheatreSelection((prev) => ({
-                                  ...prev,
-                                  [String(cust._id)]: val ? [val] : [],
-                                }));
-                                setAdminTheatreNameDraft((prev) => ({
-                                  ...prev,
-                                  [String(cust._id)]: tObj?.theatreName || "",
-                                }));
-                              }}
-                              aria-label={`Assign theatre for ${cust.username}`}
-                              className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-slate-200"
-                            >
-                              <option value="">-- Select Theatre --</option>
-                              {theatres.map((t) => (
-                                <option key={t._id} value={t._id}>
-                                  {t.theatreName}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                          <button
-                            onClick={() => handleChangeUserRole(cust._id, "admin")}
-                            className="flex items-center gap-1 rounded-lg border border-amber-500/40 px-2.5 py-1.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/15"
-                          >
-                            <UserCheck className="h-3.5 w-3.5" /> Make Admin
-                          </button>
-                          <button
-                            onClick={() => handleChangeUserRole(cust._id, "canteen_admin")}
-                            className="flex items-center gap-1 rounded-lg border border-emerald-500/40 px-2.5 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/15"
-                          >
-                            <Popcorn className="h-3.5 w-3.5" /> Make Canteen Admin
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
             </div>
           )}
 
@@ -2136,6 +2236,117 @@ const filteredBookings = useMemo(() => {
             </div>
           )}
 
+          {tab === "canteen_staff" && (
+            <div className="space-y-6">
+              <div className="rounded-3xl border border-amber-500/30 bg-[#111827] p-6">
+                <h2 className="mb-1 flex items-center gap-2 text-base font-bold text-amber-300">
+                  <Popcorn className="h-4 w-4 text-amber-400" />
+                  Add Canteen Admin for Your Theatre
+                </h2>
+                <p className="mb-4 text-xs text-slate-400">
+                  Only Head Managers and approved Theatre Admins can appoint Canteen Admins for
+                  their cinema(s). Regular users cannot self-request canteen access.
+                </p>
+
+                <form
+                  onSubmit={handleAddCanteenStaff}
+                  className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+                >
+                  <input
+                    type="text"
+                    value={canteenForm.username}
+                    onChange={(e) => setCanteenForm({ ...canteenForm, username: e.target.value })}
+                    placeholder="Staff Name"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                  />
+                  <input
+                    type="email"
+                    required
+                    value={canteenForm.email}
+                    onChange={(e) => setCanteenForm({ ...canteenForm, email: e.target.value })}
+                    placeholder="Staff Email / Gmail *"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                  />
+                  <input
+                    type="tel"
+                    value={canteenForm.phone}
+                    onChange={(e) => setCanteenForm({ ...canteenForm, phone: e.target.value })}
+                    placeholder="Mobile Number"
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                  />
+                  <select
+                    required
+                    value={canteenForm.theatreId || allowedTheatres[0]?._id || ""}
+                    onChange={(e) => setCanteenForm({ ...canteenForm, theatreId: e.target.value })}
+                    className="rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs font-semibold text-white outline-none focus:border-amber-400"
+                  >
+                    <option value="">-- Select Theatre --</option>
+                    {allowedTheatres.map((t) => (
+                      <option key={t._id} value={t._id}>
+                        {t.theatreName} ({t.city})
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="sm:col-span-2 lg:col-span-4">
+                    <button
+                      type="submit"
+                      disabled={savingCanteenStaff}
+                      className="rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
+                    >
+                      {savingCanteenStaff ? "Adding Canteen Admin..." : "Add Canteen Admin"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <div className="rounded-3xl border border-slate-800 bg-[#111827] p-6">
+                <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-white">
+                  <Popcorn className="h-4 w-4 text-amber-400" />
+                  Active Theatre Canteen Admins ({canteenStaff.length})
+                </h3>
+                {canteenStaff.length === 0 ? (
+                  <p className="text-xs text-slate-400">
+                    No Canteen Admins assigned yet for your theatre(s).
+                  </p>
+                ) : (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {canteenStaff.map((staff) => (
+                      <div
+                        key={staff._id}
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-white">{staff.username}</p>
+                          <p className="truncate text-[11px] text-slate-400">{staff.email}</p>
+                          <p className="mt-0.5 text-[11px] text-amber-300">
+                            Theatre:{" "}
+                            {(staff.assignedTheatres || [])
+                              .map((t) => t?.theatreName)
+                              .filter(Boolean)
+                              .join(", ") ||
+                              staff.theatreName ||
+                              "Assigned Theatre"}
+                          </p>
+                          {staff.phone && (
+                            <p className="text-[11px] text-slate-400">Mobile: {staff.phone}</p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCanteenStaff(staff)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 transition hover:bg-rose-500/20"
+                        >
+                          <UserMinus className="h-3.5 w-3.5" /> Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {tab === "theatres" && (
             <div className="space-y-4">
               <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-[#111827] p-3.5 sm:flex-row sm:items-center sm:justify-between">
@@ -2195,11 +2406,11 @@ const filteredBookings = useMemo(() => {
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                   {filteredTheatres.map((t) => {
                     const isActive = theatreActiveOverrides[t._id] ?? t.isActive ?? true;
+                    const tiers = getTheatreSeatTiers(t);
+                    const orientation = normalizeSeatOrientation(t.seatOrientation);
+                    const computedTotalSeats = tiers.reduce((sum, item) => sum + item.count, 0);
                     const metrics = theatreLiveMetrics[String(t._id)] || {
-                      totalSeats:
-                        (Number(t.balconySeatCount) || 20) +
-                        (Number(t.middleSeatCount) || 30) +
-                        (Number(t.lowerSeatCount) || 20),
+                      totalSeats: computedTotalSeats,
                       occupancyPct: 0,
                       revenue: 0,
                     };
@@ -2272,19 +2483,20 @@ const filteredBookings = useMemo(() => {
                           <div className="mt-3 space-y-1.5 rounded-xl border border-slate-800/90 bg-slate-900/70 px-3 py-2 text-[11px]">
                             <div className="flex items-center justify-between text-slate-300">
                               <span className="font-semibold text-slate-200">
-                                {t.screens || 3} Screens • {metrics.totalSeats} Seats
+                                {t.screens || 3} Screens • {computedTotalSeats} Seats
                               </span>
-                              <span className="text-[10px] uppercase tracking-wider text-slate-500">
-                                Standard Layout
+                              <span className="text-[10px] uppercase tracking-wider text-indigo-300">
+                                Screen {orientation.screenPosition} • {orientation.seatsPerRow}/row
                               </span>
                             </div>
                             <p className="text-slate-400">
-                              Balcony{" "}
-                              <strong className="text-slate-200">₹{t.balconySeatPrice}</strong> •
-                              Middle{" "}
-                              <strong className="text-slate-200">₹{t.middleSeatPrice}</strong> •
-                              Lower{" "}
-                              <strong className="text-slate-200">₹{t.lowerSeatPrice}</strong>
+                              {tiers.map((tier, idx) => (
+                                <React.Fragment key={tier.key}>
+                                  {idx > 0 ? " • " : ""}
+                                  {tier.label}{" "}
+                                  <strong className="text-slate-200">₹{tier.price}</strong>
+                                </React.Fragment>
+                              ))}
                             </p>
                           </div>
                         </div>
@@ -2301,7 +2513,15 @@ const filteredBookings = useMemo(() => {
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openOrientationModal(t)}
+                              title="Configure Seat Orientation & Tiers"
+                              className="inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-300 transition hover:bg-amber-500/20"
+                            >
+                              <SlidersHorizontal className="h-3 w-3" /> Orientation
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleDuplicateTheatre(t)}
@@ -3454,7 +3674,7 @@ const filteredBookings = useMemo(() => {
       {/* Centered Modal: Add / Edit Theatre */}
       {isTheatreModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-700 bg-[#0f172a] shadow-2xl">
+          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-700 bg-[#0f172a] shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-6 py-4">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500/15 text-orange-400">
@@ -3563,86 +3783,91 @@ const filteredBookings = useMemo(() => {
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <label className="text-[11px] font-bold text-slate-300">
-                    Seat Tier Ticket Pricing (Must be &gt; ₹0) *
+                    Seat Tiers — Pricing &amp; Seat Counts (Must be &gt; ₹0) *
                   </label>
-                  <span className="text-[10px] text-slate-500">INR per ticket</span>
+                  <span className="text-[10px] text-slate-500">INR &amp; Capacity per Show</span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="mb-1 block text-[10px] font-semibold text-slate-400">
-                      Balcony
-                    </label>
-                    <div className="relative">
-                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                        ₹
-                      </span>
-                      <input
-                        required
-                        type="number"
-                        min="1"
-                        step="1"
-                        value={theatreForm.balconySeatPrice}
-                        onChange={(e) =>
-                          setTheatreForm({
-                            ...theatreForm,
-                            balconySeatPrice: Number(e.target.value),
-                          })
-                        }
-                        className="w-full rounded-xl border border-slate-700 bg-slate-900/80 py-2 pl-7 pr-2.5 text-xs font-semibold text-white outline-none focus:border-orange-500"
-                      />
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {[
+                    {
+                      label: "Black Diamond (BD)",
+                      priceKey: "blackDiamondSeatPrice",
+                      countKey: "blackDiamondSeatCount",
+                      accent: "text-cyan-300",
+                    },
+                    {
+                      label: "Platinum (P)",
+                      priceKey: "platinumSeatPrice",
+                      countKey: "platinumSeatCount",
+                      accent: "text-violet-300",
+                    },
+                    {
+                      label: "Golden (G)",
+                      priceKey: "goldenSeatPrice",
+                      countKey: "goldenSeatCount",
+                      accent: "text-amber-300",
+                    },
+                    {
+                      label: "Silver (S)",
+                      priceKey: "silverSeatPrice",
+                      countKey: "silverSeatCount",
+                      accent: "text-slate-300",
+                    },
+                  ].map((tierCfg) => (
+                    <div
+                      key={tierCfg.priceKey}
+                      className="rounded-xl border border-slate-800 bg-slate-900/70 p-3"
+                    >
+                      <p className={`mb-2 text-[11px] font-bold ${tierCfg.accent}`}>
+                        {tierCfg.label}
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="mb-1 block text-[10px] text-slate-400">
+                            Price (₹)
+                          </label>
+                          <div className="relative">
+                            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                              ₹
+                            </span>
+                            <input
+                              required
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={theatreForm[tierCfg.priceKey]}
+                              onChange={(e) =>
+                                setTheatreForm({
+                                  ...theatreForm,
+                                  [tierCfg.priceKey]: Number(e.target.value),
+                                })
+                              }
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-6 pr-2 text-xs font-semibold text-white outline-none focus:border-orange-500"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[10px] text-slate-400">Seats</label>
+                          <input
+                            required
+                            type="number"
+                            min="0"
+                            max="200"
+                            step="1"
+                            value={theatreForm[tierCfg.countKey]}
+                            onChange={(e) =>
+                              setTheatreForm({
+                                ...theatreForm,
+                                [tierCfg.countKey]: Math.max(0, Number(e.target.value)),
+                              })
+                            }
+                            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-white outline-none focus:border-orange-500"
+                          />
+                        </div>
+                      </div>
                     </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-[10px] font-semibold text-slate-400">
-                      Middle
-                    </label>
-                    <div className="relative">
-                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                        ₹
-                      </span>
-                      <input
-                        required
-                        type="number"
-                        min="1"
-                        step="1"
-                        value={theatreForm.middleSeatPrice}
-                        onChange={(e) =>
-                          setTheatreForm({
-                            ...theatreForm,
-                            middleSeatPrice: Number(e.target.value),
-                          })
-                        }
-                        className="w-full rounded-xl border border-slate-700 bg-slate-900/80 py-2 pl-7 pr-2.5 text-xs font-semibold text-white outline-none focus:border-orange-500"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-[10px] font-semibold text-slate-400">
-                      Lower
-                    </label>
-                    <div className="relative">
-                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                        ₹
-                      </span>
-                      <input
-                        required
-                        type="number"
-                        min="1"
-                        step="1"
-                        value={theatreForm.lowerSeatPrice}
-                        onChange={(e) =>
-                          setTheatreForm({
-                            ...theatreForm,
-                            lowerSeatPrice: Number(e.target.value),
-                          })
-                        }
-                        className="w-full rounded-xl border border-slate-700 bg-slate-900/80 py-2 pl-7 pr-2.5 text-xs font-semibold text-white outline-none focus:border-orange-500"
-                      />
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
 
@@ -3670,6 +3895,340 @@ const filteredBookings = useMemo(() => {
                     ? "Save Theatre Changes"
                     : "Save Theatre"}
                 </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Centered Modal: Per-Theatre Seat Orientation & Tiers */}
+      {orientationTheatre && orientationDraft && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-3xl border border-slate-700 bg-[#0f172a] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-6 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+                  <SlidersHorizontal className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-white">
+                    Seat Orientation &amp; Tier Layout — {orientationTheatre.theatreName}
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Customize screen placement, tier ordering, aisle spacing, numbering, and seat
+                    prices for this theatre.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setOrientationTheatre(null);
+                  setOrientationDraft(null);
+                }}
+                className="rounded-xl border border-slate-700 p-1.5 text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveOrientation} className="grid gap-6 p-6 lg:grid-cols-2">
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                      Screen Position
+                    </label>
+                    <select
+                      value={orientationDraft.seatOrientation.screenPosition}
+                      onChange={(e) =>
+                        setOrientationDraft((prev) => ({
+                          ...prev,
+                          seatOrientation: {
+                            ...prev.seatOrientation,
+                            screenPosition: e.target.value,
+                          },
+                        }))
+                      }
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-400"
+                    >
+                      <option value="TOP">Top (Standard)</option>
+                      <option value="BOTTOM">Bottom</option>
+                      <option value="LEFT">Left Side</option>
+                      <option value="RIGHT">Right Side</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                      Numbering Direction
+                    </label>
+                    <select
+                      value={orientationDraft.seatOrientation.numberingDirection}
+                      onChange={(e) =>
+                        setOrientationDraft((prev) => ({
+                          ...prev,
+                          seatOrientation: {
+                            ...prev.seatOrientation,
+                            numberingDirection: e.target.value,
+                          },
+                        }))
+                      }
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-400"
+                    >
+                      <option value="LTR">Left to Right (1 → N)</option>
+                      <option value="RTL">Right to Left (N → 1)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                      Seats Per Row (4 - 20)
+                    </label>
+                    <input
+                      type="number"
+                      min="4"
+                      max="20"
+                      value={orientationDraft.seatOrientation.seatsPerRow}
+                      onChange={(e) => {
+                        const nextPerRow = Math.max(4, Math.min(20, Number(e.target.value) || 10));
+                        setOrientationDraft((prev) => ({
+                          ...prev,
+                          seatOrientation: {
+                            ...prev.seatOrientation,
+                            seatsPerRow: nextPerRow,
+                            aisleGapAfter: Math.min(
+                              prev.seatOrientation.aisleGapAfter,
+                              nextPerRow - 1
+                            ),
+                          },
+                        }));
+                      }}
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-300">
+                      Aisle Gap After Seat # (0 = None)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max={Math.max(0, orientationDraft.seatOrientation.seatsPerRow - 1)}
+                      value={orientationDraft.seatOrientation.aisleGapAfter}
+                      onChange={(e) =>
+                        setOrientationDraft((prev) => ({
+                          ...prev,
+                          seatOrientation: {
+                            ...prev.seatOrientation,
+                            aisleGapAfter: Math.max(
+                              0,
+                              Math.min(
+                                prev.seatOrientation.seatsPerRow - 1,
+                                Number(e.target.value) || 0
+                              )
+                            ),
+                          },
+                        }))
+                      }
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-400"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-[11px] font-bold text-slate-300">
+                    Tier Order, Pricing &amp; Seat Counts (Front to Back)
+                  </p>
+                  <div className="space-y-2.5">
+                    {orientationDraft.seatOrientation.tierOrder.map((tierKey, idx) => {
+                      const meta = TIER_META[tierKey];
+                      return (
+                        <div
+                          key={tierKey}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-2.5"
+                        >
+                          <div className="flex items-center gap-2">
+                            <div className="flex flex-col gap-0.5">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => moveTierOrder(tierKey, -1)}
+                                className="rounded border border-slate-700 p-0.5 text-slate-300 hover:text-white disabled:opacity-30"
+                                title="Move tier up"
+                              >
+                                <ArrowUp className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  idx === orientationDraft.seatOrientation.tierOrder.length - 1
+                                }
+                                onClick={() => moveTierOrder(tierKey, 1)}
+                                className="rounded border border-slate-700 p-0.5 text-slate-300 hover:text-white disabled:opacity-30"
+                                title="Move tier down"
+                              >
+                                <ArrowDown className="h-3 w-3" />
+                              </button>
+                            </div>
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${meta.pill}`}
+                            >
+                              {meta.label} ({meta.prefix})
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2 text-xs">
+                            <label className="text-[10px] text-slate-400">₹</label>
+                            <input
+                              type="number"
+                              min="1"
+                              value={orientationDraft[meta.priceField]}
+                              onChange={(e) =>
+                                setOrientationDraft((prev) => ({
+                                  ...prev,
+                                  [meta.priceField]: Math.max(1, Number(e.target.value) || 1),
+                                }))
+                              }
+                              className="w-20 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-semibold text-white"
+                            />
+                            <label className="text-[10px] text-slate-400">Seats</label>
+                            <input
+                              type="number"
+                              min="0"
+                              max="200"
+                              value={orientationDraft[meta.countField]}
+                              onChange={(e) =>
+                                setOrientationDraft((prev) => ({
+                                  ...prev,
+                                  [meta.countField]: Math.max(0, Number(e.target.value) || 0),
+                                }))
+                              }
+                              className="w-16 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-semibold text-white"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Live Seat Orientation Preview */}
+              <div className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
+                <div>
+                  <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Live Theatre Orientation Preview
+                  </p>
+                  {(() => {
+                    const previewOrientation = normalizeSeatOrientation(
+                      orientationDraft.seatOrientation
+                    );
+                    const previewTiers = getTheatreSeatTiers({
+                      ...orientationDraft,
+                      seatOrientation: previewOrientation,
+                    }).filter((tier) => tier.count > 0);
+                    const pos = previewOrientation.screenPosition;
+
+                    const screenBar = (
+                      <div
+                        className={`rounded-full bg-gradient-to-r from-transparent via-red-500 to-transparent text-center text-[9px] font-bold uppercase tracking-widest text-red-200 ${
+                          pos === "LEFT" || pos === "RIGHT"
+                            ? "flex h-48 w-6 items-center justify-center bg-gradient-to-b [writing-mode:vertical-rl]"
+                            : "mx-auto my-2 h-2.5 w-3/4"
+                        }`}
+                      >
+                        {pos === "LEFT" || pos === "RIGHT" ? "SCREEN" : ""}
+                      </div>
+                    );
+
+                    const previewGrid = (
+                      <div className="flex-1 space-y-2.5">
+                        {previewTiers.map((tier) => {
+                          const rows = buildTierRows(tier, previewOrientation).slice(0, 2);
+                          return (
+                            <div key={tier.key} className="space-y-1">
+                              <div className="flex items-center justify-between text-[10px]">
+                                <span className={`font-bold ${tier.accent}`}>{tier.label}</span>
+                                <span className="text-slate-400">
+                                  {tier.count} seats • ₹{tier.price}
+                                </span>
+                              </div>
+                              {rows.map((rowSeats, rIdx) => (
+                                <div
+                                  key={`${tier.key}-pv-${rIdx}`}
+                                  className="flex flex-wrap justify-center gap-1"
+                                >
+                                  {rowSeats.slice(0, 12).map((seatId, sIdx) => (
+                                    <React.Fragment key={seatId}>
+                                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-semibold text-slate-300">
+                                        {seatId}
+                                      </span>
+                                      {previewOrientation.aisleGapAfter > 0 &&
+                                        sIdx + 1 === previewOrientation.aisleGapAfter &&
+                                        sIdx + 1 < rowSeats.length && (
+                                          <span className="w-2" aria-hidden="true" />
+                                        )}
+                                    </React.Fragment>
+                                  ))}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+
+                    if (pos === "BOTTOM") {
+                      return (
+                        <div className="space-y-3">
+                          {previewGrid}
+                          {screenBar}
+                          <p className="text-center text-[10px] text-slate-500">Screen at Bottom</p>
+                        </div>
+                      );
+                    }
+                    if (pos === "LEFT" || pos === "RIGHT") {
+                      return (
+                        <div className="flex items-center gap-3">
+                          {pos === "LEFT" && screenBar}
+                          {previewGrid}
+                          {pos === "RIGHT" && screenBar}
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="space-y-3">
+                        <p className="text-center text-[10px] text-slate-500">Screen at Top</p>
+                        {screenBar}
+                        {previewGrid}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                <div className="mt-6 flex items-center justify-end gap-2 border-t border-slate-800 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrientationTheatre(null);
+                      setOrientationDraft(null);
+                    }}
+                    className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-bold text-slate-300 hover:bg-slate-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingOrientation}
+                    className="rounded-xl bg-amber-500 px-5 py-2 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+                  >
+                    {savingOrientation ? "Saving Layout..." : "Save Orientation"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -4151,18 +4710,13 @@ const filteredBookings = useMemo(() => {
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3.5 py-2 text-[11px] text-slate-300">
                   <span className="font-bold text-slate-400">Theatre Seat Tiers:</span>
                   <span>
-                    Balcony:{" "}
-                    <strong className="text-emerald-400">
-                      ₹{selectedQuickTheatres[0].balconySeatPrice}
-                    </strong>{" "}
-                    • Middle:{" "}
-                    <strong className="text-emerald-400">
-                      ₹{selectedQuickTheatres[0].middleSeatPrice}
-                    </strong>{" "}
-                    • Lower:{" "}
-                    <strong className="text-emerald-400">
-                      ₹{selectedQuickTheatres[0].lowerSeatPrice}
-                    </strong>
+                    {getTheatreSeatTiers(selectedQuickTheatres[0]).map((tier, idx) => (
+                      <React.Fragment key={tier.key}>
+                        {idx > 0 ? " • " : ""}
+                        {tier.label}:{" "}
+                        <strong className="text-emerald-400">₹{tier.price}</strong>
+                      </React.Fragment>
+                    ))}
                   </span>
                 </div>
               )}

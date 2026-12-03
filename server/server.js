@@ -2,6 +2,7 @@ require("dotenv").config();
 const http = require("http");
 const express = require("express");
 const cors = require("cors");
+const cookieParser = require("cookie-parser");
 const jwt = require("jsonwebtoken");
 const { Server } = require("socket.io");
 const connectDB = require("./config/db");
@@ -11,6 +12,7 @@ const User = require("./models/User");
 const { atomicLockSeats } = require("./controllers/paymentController");
 
 const authRoutes = require("./routes/authRoutes");
+const passkeyRoutes = require("./routes/passkeyRoutes");
 const managerRoutes = require("./routes/managerRoutes");
 const movieRoutes = require("./routes/movieRoutes");
 const theatreRoutes = require("./routes/theatreRoutes");
@@ -27,21 +29,35 @@ const canteenRoutes = require("./routes/canteenRoutes");
 const app = express();
 const server = http.createServer(app);
 
+const allowedOrigins = String(process.env.CLIENT_URL || "http://localhost:5173")
+  .split(",")
+  .map((o) => o.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
 const io = new Server(server, {
   cors: {
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    credentials: true,
   },
 });
 
 app.set("io", io);
+app.set("trust proxy", 1);
 
-app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173", credentials: true }));
+app.use(
+  cors({
+    origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
+    credentials: true,
+  })
+);
+app.use(cookieParser());
 app.use(express.json());
 
 // Routes
 app.get("/api/health", (req, res) => res.json({ status: "ok", app: "iMovies Pro API" }));
 app.use("/api/auth", authRoutes);
+app.use("/api/auth", passkeyRoutes);
 app.use("/api/manager", managerRoutes);
 app.use("/api/movies", movieRoutes);
 app.use("/api/theatres", theatreRoutes);

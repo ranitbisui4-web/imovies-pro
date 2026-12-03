@@ -86,6 +86,11 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const completeExternalSession = (token, nextUser) => {
+    persistSession(token, nextUser);
+    return nextUser;
+  };
+
   const logout = () => {
     localStorage.removeItem("imovies_token");
     localStorage.removeItem("imovies_user");
@@ -94,7 +99,16 @@ export const AuthProvider = ({ children }) => {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, googleLogin, register, logout, refreshProfile }}
+      value={{
+        user,
+        loading,
+        login,
+        googleLogin,
+        register,
+        completeExternalSession,
+        logout,
+        refreshProfile,
+      }}
     >
       {children}
     </AuthContext.Provider>

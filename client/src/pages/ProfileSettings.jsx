@@ -21,8 +21,16 @@ import {
   Sparkles,
   Trash2,
   User,
+  Check,
+  Copy,
+  Download,
+  Fingerprint,
+  Pencil,
+  Plus,
+  RefreshCw,
   X,
 } from "lucide-react";
+import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
@@ -105,6 +113,37 @@ const ProfileSettings = () => {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
+  // WebAuthn Passkeys, Backup Recovery Codes & Email Verification
+  const [passkeys, setPasskeys] = useState([]);
+  const [remainingRecoveryCodes, setRemainingRecoveryCodes] = useState(0);
+  const [hasFallbackMethod, setHasFallbackMethod] = useState(false);
+  const [loadingPasskeys, setLoadingPasskeys] = useState(true);
+  const [newPasskeyName, setNewPasskeyName] = useState("My Device Passkey");
+  const [addingPasskey, setAddingPasskey] = useState(false);
+  const [editingPasskeyId, setEditingPasskeyId] = useState(null);
+  const [editingPasskeyName, setEditingPasskeyName] = useState("");
+  const [generatedCodes, setGeneratedCodes] = useState(null);
+  const [copiedRecovery, setCopiedRecovery] = useState(false);
+  const [regeneratingCodes, setRegeneratingCodes] = useState(false);
+  const [recoveryEmailInput, setRecoveryEmailInput] = useState(user?.recoveryEmail || "");
+  const [verifyOtpInput, setVerifyOtpInput] = useState("");
+  const [verifyEmailSent, setVerifyEmailSent] = useState(false);
+  const [verifyingEmail, setVerifyingEmail] = useState(false);
+
+  const fetchPasskeys = async () => {
+    setLoadingPasskeys(true);
+    try {
+      const { data } = await api.get("/auth/passkeys");
+      setPasskeys(Array.isArray(data.passkeys) ? data.passkeys : []);
+      setRemainingRecoveryCodes(Number(data.remainingRecoveryCodes) || 0);
+      setHasFallbackMethod(Boolean(data.hasFallbackMethod));
+    } catch {
+      // ignore initial load errors
+    } finally {
+      setLoadingPasskeys(false);
+    }
+  };
+
   useEffect(() => {
     setUsername(user?.username || "");
     setPhone(user?.phone || "");
@@ -113,6 +152,8 @@ const ProfileSettings = () => {
       .get("/canteen/items")
       .then(({ data }) => setLoyalty(data.loyalty))
       .catch(() => {});
+    setRecoveryEmailInput(user?.recoveryEmail || "");
+    fetchPasskeys();
   }, [user]);
 
   const passwordStrength = useMemo(() => evaluatePasswordStrength(newPassword), [newPassword]);
@@ -142,6 +183,163 @@ const ProfileSettings = () => {
       setMsg(data.message);
     } catch (error) {
       setErr(error.response?.data?.message || "Failed to change password");
+    }
+  };
+
+  const handleAddPasskey = async (e) => {
+    e.preventDefault();
+    setMsg("");
+    setErr("");
+    if (!browserSupportsWebAuthn()) {
+      setErr("WebAuthn Passkeys are not supported in this browser.");
+      return;
+    }
+    setAddingPasskey(true);
+    try {
+      const { data: optData } = await api.post("/auth/passkeys/register/options");
+      const credential = await startRegistration({ optionsJSON: optData.options });
+      const { data: verifyData } = await api.post("/auth/passkeys/register/verify", {
+        credential,
+        friendlyName: newPasskeyName.trim() || "My Device Passkey",
+        challengeToken: optData.challengeToken,
+      });
+      setMsg(verifyData.message || "Passkey added successfully.");
+      setNewPasskeyName("My Device Passkey");
+      if (Array.isArray(verifyData.recoveryCodes) && verifyData.recoveryCodes.length > 0) {
+        setGeneratedCodes(verifyData.recoveryCodes);
+      }
+      await fetchPasskeys();
+    } catch (error) {
+      if (error?.name === "NotAllowedError") {
+        setErr("Passkey registration cancelled or timed out.");
+      } else {
+        setErr(error.response?.data?.message || error?.message || "Failed to add passkey.");
+      }
+    } finally {
+      setAddingPasskey(false);
+    }
+  };
+
+  const handleSavePasskeyRename = async (passkeyId) => {
+    setMsg("");
+    setErr("");
+    try {
+      await api.patch(`/auth/passkeys/${passkeyId}`, {
+        friendlyName: editingPasskeyName.trim(),
+      });
+      setEditingPasskeyId(null);
+      setEditingPasskeyName("");
+      setMsg("Passkey renamed.");
+      await fetchPasskeys();
+    } catch (error) {
+      setErr(error.response?.data?.message || "Failed to rename passkey.");
+    }
+  };
+
+  const handleDeletePasskey = async (pk) => {
+    setMsg("");
+    setErr("");
+    if (passkeys.length <= 1 && !hasFallbackMethod) {
+      setErr(
+        "Cannot delete your last passkey unless you have another verified method (password, Google login, or verified email with recovery codes)."
+      );
+      return;
+    }
+    if (!window.confirm(`Revoke passkey "${pk.friendlyName}"? You will no longer be able to sign in with it.`)) {
+      return;
+    }
+    try {
+      const { data } = await api.delete(`/auth/passkeys/${pk._id}`);
+      setMsg(data.message || "Passkey removed.");
+      await fetchPasskeys();
+    } catch (error) {
+      setErr(error.response?.data?.message || "Could not delete passkey.");
+    }
+  };
+
+  const handleRegenerateCodes = async () => {
+    setMsg("");
+    setErr("");
+    setRegeneratingCodes(true);
+    try {
+      const { data } = await api.post("/auth/passkeys/recovery-codes/regenerate");
+      setGeneratedCodes(Array.isArray(data.recoveryCodes) ? data.recoveryCodes : []);
+      setMsg(data.message || "Generated 8 new single-use recovery codes.");
+      await fetchPasskeys();
+    } catch (error) {
+      setErr(error.response?.data?.message || "Failed to regenerate recovery codes.");
+    } finally {
+      setRegeneratingCodes(false);
+    }
+  };
+
+  const handleCopyGeneratedCodes = async () => {
+    if (!generatedCodes?.length) return;
+    try {
+      await navigator.clipboard.writeText(generatedCodes.join("\n"));
+      setCopiedRecovery(true);
+      setTimeout(() => setCopiedRecovery(false), 2500);
+    } catch {
+      setErr("Could not copy automatically. Download the codes instead.");
+    }
+  };
+
+  const handleDownloadGeneratedCodes = () => {
+    if (!generatedCodes?.length) return;
+    const text = [
+      "iMovies Pro — One-Time Passkey Backup Recovery Codes",
+      `Account: ${user?.email || ""}`,
+      "",
+      ...generatedCodes,
+    ].join("\n");
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "imovies-pro-recovery-codes.txt";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSendEmailVerification = async (e) => {
+    e.preventDefault();
+    setMsg("");
+    setErr("");
+    setVerifyingEmail(true);
+    try {
+      const { data } = await api.post("/auth/verify-email/initiate", {
+        recoveryEmail: recoveryEmailInput.trim(),
+      });
+      setVerifyEmailSent(true);
+      setMsg(data.message || "Verification code sent.");
+      await refreshProfile?.();
+    } catch (error) {
+      setErr(error.response?.data?.message || "Could not send verification email.");
+    } finally {
+      setVerifyingEmail(false);
+    }
+  };
+
+  const handleConfirmEmailVerification = async (e) => {
+    e.preventDefault();
+    setMsg("");
+    setErr("");
+    setVerifyingEmail(true);
+    try {
+      const { data } = await api.post("/auth/verify-email/confirm", {
+        otp: verifyOtpInput.trim(),
+      });
+      setVerifyOtpInput("");
+      setVerifyEmailSent(false);
+      setMsg(data.message || "Email verified for recovery!");
+      await refreshProfile?.();
+      await fetchPasskeys();
+    } catch (error) {
+      setErr(error.response?.data?.message || "Invalid or expired verification code.");
+    } finally {
+      setVerifyingEmail(false);
     }
   };
 
@@ -473,6 +671,255 @@ const ProfileSettings = () => {
             </button>
           </div>
         </form>
+      </div>
+
+      {/* WebAuthn Passkeys, Backup Recovery Codes & Email Recovery */}
+      <div className="mt-6 grid gap-6 md:grid-cols-2">
+        <div className="space-y-4 rounded-3xl border border-slate-800 bg-[#111827] p-6">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-white">
+                <Fingerprint className="h-4 w-4 text-emerald-400" /> Passkeys (WebAuthn)
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Sign in passwordlessly with Touch ID, Face ID, Windows Hello, or security keys.
+              </p>
+            </div>
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+              {passkeys.length} active
+            </span>
+          </div>
+
+          <form onSubmit={handleAddPasskey} className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={newPasskeyName}
+              onChange={(e) => setNewPasskeyName(e.target.value)}
+              placeholder="Passkey name (e.g., MacBook Pro)"
+              className="min-w-[180px] flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white outline-none focus:border-emerald-400"
+            />
+            <button
+              type="submit"
+              disabled={addingPasskey}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {addingPasskey ? "Waiting for device..." : "Add Passkey"}
+            </button>
+          </form>
+
+          {loadingPasskeys ? (
+            <p className="text-xs text-slate-400">Loading passkeys...</p>
+          ) : passkeys.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-400">
+              No passkeys registered yet. Add one above for instant passwordless sign-in.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {passkeys.map((pk) => {
+                const isLastBlocked = passkeys.length <= 1 && !hasFallbackMethod;
+                const isEditing = editingPasskeyId === pk._id;
+                return (
+                  <div
+                    key={pk._id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900/80 p-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      {isEditing ? (
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={editingPasskeyName}
+                            onChange={(e) => setEditingPasskeyName(e.target.value)}
+                            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white outline-none focus:border-emerald-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSavePasskeyRename(pk._id)}
+                            className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-slate-950"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingPasskeyId(null)}
+                            className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-slate-300"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="truncate text-xs font-bold text-white">{pk.friendlyName}</p>
+                          <p className="mt-0.5 text-[11px] text-slate-400">
+                            {pk.deviceType === "multiDevice" ? "Synced Passkey" : "Device-Bound"}
+                            {pk.backedUp ? " • Backed Up" : ""}
+                            {pk.lastUsedAt
+                              ? ` • Last used ${new Date(pk.lastUsedAt).toLocaleDateString("en-IN")}`
+                              : ""}
+                          </p>
+                        </>
+                      )}
+                    </div>
+
+                    {!isEditing && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPasskeyId(pk._id);
+                            setEditingPasskeyName(pk.friendlyName || "");
+                          }}
+                          title="Rename passkey"
+                          className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:border-slate-500 hover:text-white"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isLastBlocked}
+                          onClick={() => handleDeletePasskey(pk)}
+                          title={
+                            isLastBlocked
+                              ? "Add another sign-in or verified recovery method before deleting your last passkey"
+                              : "Revoke passkey"
+                          }
+                          className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {passkeys.length === 1 && !hasFallbackMethod && (
+            <p className="text-[11px] text-amber-300">
+              Guardrail active: Your last passkey cannot be deleted until you verify a recovery
+              email (with backup codes) or have an alternative sign-in method.
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-4 rounded-3xl border border-slate-800 bg-[#111827] p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-white">
+                <ShieldCheck className="h-4 w-4 text-amber-400" /> Account Recovery &amp; Email
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Manage one-time backup codes and verified recovery email.
+              </p>
+            </div>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                user?.emailVerified
+                  ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
+                  : "border-amber-500/35 bg-amber-500/15 text-amber-300"
+              }`}
+            >
+              {user?.emailVerified ? "Email Verified" : "Email Unverified"}
+            </span>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-white">One-Time Backup Recovery Codes</p>
+                <p className="text-[11px] text-slate-400">
+                  {remainingRecoveryCodes} unused code{remainingRecoveryCodes === 1 ? "" : "s"} remaining
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={regeneratingCodes}
+                onClick={handleRegenerateCodes}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${regeneratingCodes ? "animate-spin" : ""}`} />
+                Regenerate Codes
+              </button>
+            </div>
+
+            {generatedCodes && (
+              <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
+                <div className="grid grid-cols-2 gap-1.5 font-mono text-xs text-white">
+                  {generatedCodes.map((c) => (
+                    <div
+                      key={c}
+                      className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-center"
+                    >
+                      {c}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyGeneratedCodes}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 py-1.5 text-[11px] font-bold text-white"
+                  >
+                    {copiedRecovery ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                    {copiedRecovery ? "Copied" : "Copy"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadGeneratedCodes}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/20 py-1.5 text-[11px] font-bold text-amber-200"
+                  >
+                    <Download className="h-3 w-3" /> Download .txt
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <form onSubmit={handleSendEmailVerification} className="space-y-2.5">
+            <label className="block text-xs font-semibold text-slate-300">
+              Optional Recovery Email (leave blank to verify {user?.email})
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="email"
+                value={recoveryEmailInput}
+                onChange={(e) => setRecoveryEmailInput(e.target.value)}
+                placeholder={user?.email || "recovery@example.com"}
+                className="min-w-[180px] flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white outline-none focus:border-amber-400"
+              />
+              <button
+                type="submit"
+                disabled={verifyingEmail}
+                className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-black text-slate-950 hover:bg-amber-300 disabled:opacity-60"
+              >
+                {verifyingEmail ? "Sending..." : "Send Verification OTP"}
+              </button>
+            </div>
+          </form>
+
+          {verifyEmailSent && (
+            <form onSubmit={handleConfirmEmailVerification} className="flex gap-2">
+              <input
+                type="text"
+                maxLength={6}
+                required
+                value={verifyOtpInput}
+                onChange={(e) => setVerifyOtpInput(e.target.value.replace(/\D/g, ""))}
+                placeholder="Enter 6-digit OTP"
+                className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs tracking-widest text-white outline-none focus:border-emerald-400"
+              />
+              <button
+                type="submit"
+                disabled={verifyingEmail}
+                className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-black text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
+              >
+                Confirm Email
+              </button>
+            </form>
+          )}
+        </div>
       </div>
 
       <div className="mt-6 grid gap-6 md:grid-cols-2">

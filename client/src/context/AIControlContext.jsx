@@ -15,7 +15,7 @@ export const AIControlProvider = ({ children }) => {
   const [messages, setMessages] = useState([
     {
       role: "assistant",
-      text: 'Hi! I am your iMovies AI Concierge. I can find movies, control screens, and book seats for you. Try "Show action movies", "Book 2 balcony seats for OG", or "Go back".',
+      text: 'Hi! I am your iMovies AI Concierge. I can find movies, control screens, and book seats for you. Try "Show action movies", "Book 2 Golden seats for OG", or "Go back".',
     },
   ]);
 

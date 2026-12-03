@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { MapPin, Calendar, Clock, Popcorn, ShieldCheck } from "lucide-react";
 import api from "../services/api";
+import { getTheatreSeatTiers } from "../utils/seatLayout";
 
 const isShowExpired = (show) => {
   const dateStr = show?.showdate || "";
@@ -128,24 +129,20 @@ const MovieShows = () => {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 text-xs text-slate-300">
-                  <span className="rounded bg-slate-800 px-2.5 py-1">
-                    Balcony ₹{theatre?.balconySeatPrice}
-                  </span>
-                  <span className="rounded bg-slate-800 px-2.5 py-1">
-                    Middle ₹{theatre?.middleSeatPrice}
-                  </span>
-                  <span className="rounded bg-slate-800 px-2.5 py-1">
-                    Lower ₹{theatre?.lowerSeatPrice}
-                  </span>
+                  {getTheatreSeatTiers(theatre).map((tier) => (
+                    <span key={tier.key} className="rounded bg-slate-800 px-2.5 py-1">
+                      {tier.label} ₹{tier.price}
+                    </span>
+                  ))}
                 </div>
               </div>
 
               <div className="mt-4 flex flex-wrap gap-3">
                 {items.map((show) => {
-                  const totalSeats =
-                    (theatre?.balconySeatCount || 20) +
-                    (theatre?.middleSeatCount || 30) +
-                    (theatre?.lowerSeatCount || 20);
+                  const totalSeats = getTheatreSeatTiers(theatre).reduce(
+                    (sum, t) => sum + t.count,
+                    0
+                  );
                   const available = Math.max(0, totalSeats - (show.bookedSeats?.length || 0));
                   const expired = isShowExpired(show);
 

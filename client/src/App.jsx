@@ -1,4 +1,4 @@
-﻿import React from "react";
+import React from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -14,6 +14,7 @@ import Favorites from "./pages/Favorites";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import AdminDashboard from "./pages/AdminDashboard";
+import RegisteredCustomers from "./pages/RegisteredCustomers";
 import Canteen from "./pages/Canteen";
 import ProfileSettings from "./pages/ProfileSettings";
 const ProtectedRoute = ({ children, adminOnly = false }) => {
@@ -67,6 +68,10 @@ const AppRoutes = () => {
             <Route
               path="/admin"
               element={<ProtectedRoute adminOnly><AnimatedPage><AdminDashboard /></AnimatedPage></ProtectedRoute>}
+            />
+            <Route
+              path="/customers"
+              element={<ProtectedRoute adminOnly><AnimatedPage><RegisteredCustomers /></AnimatedPage></ProtectedRoute>}
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

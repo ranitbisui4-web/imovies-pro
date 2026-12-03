@@ -3,7 +3,7 @@ import { Sparkles, X, Send, Mic, MicOff, Compass } from "lucide-react";
 import { useAIControl } from "../context/AIControlContext";
 
 const QUICK_PROMPTS = [
-  "Book 2 balcony seats for OG",
+  "Book 2 Golden seats for OG",
   "Show action movies",
   "Open RRR details",
   "Go to my bookings",

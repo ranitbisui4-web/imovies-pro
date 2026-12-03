@@ -1,5 +1,6 @@
 const Theatre = require("../models/Theatre");
 const Show = require("../models/Show");
+const { normalizeSeatOrientation } = require("../utils/seatLayout");
 
 const escapeRegex = (val) => String(val || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -15,11 +16,54 @@ const pickTheatreFields = (raw = {}) => {
     "balconySeatCount",
     "middleSeatCount",
     "lowerSeatCount",
+    "blackDiamondSeatPrice",
+    "platinumSeatPrice",
+    "goldenSeatPrice",
+    "silverSeatPrice",
+    "blackDiamondSeatCount",
+    "platinumSeatCount",
+    "goldenSeatCount",
+    "silverSeatCount",
     "isActive",
   ];
   const out = {};
   for (const key of allowed) {
     if (key in raw) out[key] = raw[key];
+  }
+  if ("seatOrientation" in raw && raw.seatOrientation && typeof raw.seatOrientation === "object") {
+    out.seatOrientation = normalizeSeatOrientation(raw.seatOrientation);
+  }
+  // Keep legacy tier prices/counts synced with Platinum/Golden/Silver
+  if ("platinumSeatPrice" in out && !("balconySeatPrice" in out)) {
+    out.balconySeatPrice = out.platinumSeatPrice;
+  } else if ("balconySeatPrice" in out && !("platinumSeatPrice" in out)) {
+    out.platinumSeatPrice = out.balconySeatPrice;
+  }
+  if ("goldenSeatPrice" in out && !("middleSeatPrice" in out)) {
+    out.middleSeatPrice = out.goldenSeatPrice;
+  } else if ("middleSeatPrice" in out && !("goldenSeatPrice" in out)) {
+    out.goldenSeatPrice = out.middleSeatPrice;
+  }
+  if ("silverSeatPrice" in out && !("lowerSeatPrice" in out)) {
+    out.lowerSeatPrice = out.silverSeatPrice;
+  } else if ("lowerSeatPrice" in out && !("silverSeatPrice" in out)) {
+    out.silverSeatPrice = out.lowerSeatPrice;
+  }
+
+  if ("platinumSeatCount" in out && !("balconySeatCount" in out)) {
+    out.balconySeatCount = out.platinumSeatCount;
+  } else if ("balconySeatCount" in out && !("platinumSeatCount" in out)) {
+    out.platinumSeatCount = out.balconySeatCount;
+  }
+  if ("goldenSeatCount" in out && !("middleSeatCount" in out)) {
+    out.middleSeatCount = out.goldenSeatCount;
+  } else if ("middleSeatCount" in out && !("goldenSeatCount" in out)) {
+    out.goldenSeatCount = out.middleSeatCount;
+  }
+  if ("silverSeatCount" in out && !("lowerSeatCount" in out)) {
+    out.lowerSeatCount = out.silverSeatCount;
+  } else if ("lowerSeatCount" in out && !("silverSeatCount" in out)) {
+    out.silverSeatCount = out.lowerSeatCount;
   }
   return out;
 };
@@ -104,9 +148,49 @@ const deleteTheatre = async (req, res) => {
   }
 };
 
+const updateSeatOrientation = async (req, res) => {
+  try {
+    if (req.user?.role === "admin") {
+      const allowedIds = await getAllowedTheatreIdsForAdmin(req.user);
+      if (allowedIds.length > 0 && !allowedIds.includes(String(req.params.id))) {
+        return res.status(403).json({
+          message: "You can only update seat orientation for your assigned theatre(s).",
+        });
+      }
+    }
+
+    const updates = pickTheatreFields({
+      seatOrientation: req.body.seatOrientation,
+      blackDiamondSeatPrice: req.body.blackDiamondSeatPrice,
+      platinumSeatPrice: req.body.platinumSeatPrice,
+      goldenSeatPrice: req.body.goldenSeatPrice,
+      silverSeatPrice: req.body.silverSeatPrice,
+      blackDiamondSeatCount: req.body.blackDiamondSeatCount,
+      platinumSeatCount: req.body.platinumSeatCount,
+      goldenSeatCount: req.body.goldenSeatCount,
+      silverSeatCount: req.body.silverSeatCount,
+    });
+
+    const filtered = {};
+    for (const [k, v] of Object.entries(updates)) {
+      if (v !== undefined) filtered[k] = v;
+    }
+
+    const theatre = await Theatre.findByIdAndUpdate(req.params.id, filtered, {
+      new: true,
+      runValidators: true,
+    });
+    if (!theatre) return res.status(404).json({ message: "Theatre not found" });
+    res.json(theatre);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
+};
+
 module.exports = {
   getTheatres,
   addTheatre,
   updateTheatre,
+  updateSeatOrientation,
   deleteTheatre,
 };

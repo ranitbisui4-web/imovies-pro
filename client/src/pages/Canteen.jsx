@@ -93,9 +93,6 @@ const Canteen = () => {
 
   const [newItem, setNewItem] = useState(EMPTY_CANTEEN_ITEM);
 
-  const [requestTheatreId, setRequestTheatreId] = useState("");
-  const [submittingRequest, setSubmittingRequest] = useState(false);
-
   useEffect(() => {
     if (isCanteenStaff && user?.role === "canteen_admin") {
       setActiveTab("orders");
@@ -130,10 +127,6 @@ const Canteen = () => {
         setSelectedTheatreId(data.activeTheatreId);
       } else if (!selectedTheatreId && theatreList[0]?._id) {
         setSelectedTheatreId(String(theatreList[0]._id));
-      }
-
-      if (!requestTheatreId && theatreList[0]?._id) {
-        setRequestTheatreId(String(theatreList[0]._id));
       }
 
       if (bookingList[0]?._id) {
@@ -372,25 +365,6 @@ const Canteen = () => {
       setErrorMsg(err.response?.data?.message || "Failed to update order status.");
     } finally {
       setUpdatingOrderId("");
-    }
-  };
-
-  const handleRequestCanteenAdmin = async (e) => {
-    e.preventDefault();
-    if (!requestTheatreId || submittingRequest) return;
-    setErrorMsg("");
-    setStatusMsg("");
-    setSubmittingRequest(true);
-    try {
-      const { data } = await api.post("/auth/request-canteen-admin", {
-        theatreId: requestTheatreId,
-      });
-      await refreshProfile?.();
-      setStatusMsg(data.message);
-    } catch (err) {
-      setErrorMsg(err.response?.data?.message || "Failed to submit Canteen Admin request.");
-    } finally {
-      setSubmittingRequest(false);
     }
   };
 
@@ -1169,43 +1143,6 @@ const Canteen = () => {
                   })}
                 </div>
               </div>
-            )}
-
-            {/* Regular User Option to Request Canteen Admin Role */}
-            {user?.role === "user" && theatres.length > 0 && (
-              <form
-                onSubmit={handleRequestCanteenAdmin}
-                className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#EADBC1] bg-[#F7EEDB] px-5 py-4 text-xs"
-              >
-                <div>
-                  <p className="font-extrabold text-[#2B1E16]">
-                    Manage a Theatre&apos;s Canteen Counter?
-                  </p>
-                  <p className="text-[#6B533E]">
-                    Request Canteen Admin access for your theatre (requires Head Manager approval).
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={requestTheatreId}
-                    onChange={(e) => setRequestTheatreId(e.target.value)}
-                    className="rounded-xl border border-[#E2C89D] bg-[#FFFDF9] px-3 py-2 font-bold text-[#2B1E16]"
-                  >
-                    {theatres.map((t) => (
-                      <option key={t._id} value={t._id}>
-                        {t.theatreName} ({t.city})
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="submit"
-                    disabled={submittingRequest}
-                    className="rounded-xl bg-[#A8641D] px-4 py-2 font-bold text-white hover:bg-[#8C5115] disabled:opacity-50"
-                  >
-                    {submittingRequest ? "Submitting..." : "Request Canteen Admin"}
-                  </button>
-                </div>
-              </form>
             )}
           </>
         )}

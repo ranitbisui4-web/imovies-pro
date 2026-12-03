@@ -4,6 +4,7 @@ const https = require("https");
 const Show = require("../models/Show");
 const Booking = require("../models/Booking");
 const { upgradeRefundIfRebooked } = require("./bookingController");
+const { getSeatPrice, validateSeatsForTheatre } = require("../utils/seatLayout");
 
 const CONVENIENCE_FEE_PER_SEAT = 25;
 const GST_RATE = 0.18;
@@ -51,36 +52,6 @@ const pruneExpiredLocks = async (showId, io, { populate = true } = {}) => {
     findQuery = findQuery.populate("movie").populate("theatre");
   }
   return findQuery;
-};
-
-const getSeatPrice = (seatId, theatre) => {
-  if (!theatre) return 200;
-  const code = String(seatId || "").toUpperCase();
-  if (code.startsWith("B")) return Number(theatre.balconySeatPrice ?? theatre.price ?? 250);
-  if (code.startsWith("M")) return Number(theatre.middleSeatPrice ?? theatre.price ?? 180);
-  return Number(theatre.lowerSeatPrice ?? theatre.price ?? 120);
-};
-
-const validateSeatsForTheatre = (seats, theatre) => {
-  const uniqueSeats = Array.from(
-    new Set((seats || []).map((s) => String(s).trim()).filter(Boolean))
-  );
-  if (uniqueSeats.length === 0) return { valid: false, seats: [] };
-
-  const counts = {
-    B: Number(theatre?.balconySeatCount) || 20,
-    M: Number(theatre?.middleSeatCount) || 30,
-    L: Number(theatre?.lowerSeatCount) || 20,
-  };
-
-  for (const seatId of uniqueSeats) {
-    const match = seatId.match(/^([BML])(\d+)$/);
-    if (!match) return { valid: false, seats: [] };
-    const tier = match[1];
-    const num = Number(match[2]);
-    if (num < 1 || num > counts[tier]) return { valid: false, seats: [] };
-  }
-  return { valid: true, seats: uniqueSeats };
 };
 
 const normalizePaymentMethod = (method) => {

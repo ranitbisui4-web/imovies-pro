@@ -19,6 +19,10 @@ const formatUser = (user) => ({
   id: user._id,
   username: user.username,
   email: user.email,
+  emailVerified: Boolean(user.emailVerified),
+  recoveryEmail: user.recoveryEmail || "",
+  authProvider: user.authProvider || "local",
+  hasPassword: Boolean(user.password && user.authProvider === "local"),
   phone: user.phone || "",
   photoUrl: user.photoUrl || "",
   govtId: user.govtId || "",
@@ -30,6 +34,9 @@ const formatUser = (user) => ({
     ? user.assignedTheatres.map((t) => (t?._id ? String(t._id) : String(t)))
     : [],
 });
+
+exports.signToken = signToken;
+exports.formatUser = formatUser;
 
 exports.register = async (req, res) => {
   try {
@@ -120,6 +127,7 @@ exports.googleLogin = async (req, res) => {
         password: randomHash,
         googleId,
         authProvider: "google",
+        emailVerified: true,
         photoUrl: payload.picture || "",
         phone: "",
         role: "user",
@@ -127,6 +135,10 @@ exports.googleLogin = async (req, res) => {
       });
     } else {
       let updated = false;
+      if (!user.emailVerified) {
+        user.emailVerified = true;
+        updated = true;
+      }
       if (!user.googleId) {
         user.googleId = googleId;
         user.authProvider = "google";
@@ -269,7 +281,7 @@ exports.getProfile = async (req, res) => {
 
 exports.updateProfile = async (req, res) => {
   try {
-    const { username, phone, photoUrl, govtId } = req.body;
+    const { username, phone, photoUrl, govtId, recoveryEmail } = req.body;
     const user = await User.findByIdAndUpdate(
       req.user._id,
       {
@@ -277,6 +289,9 @@ exports.updateProfile = async (req, res) => {
         ...(phone !== undefined && { phone }),
         ...(photoUrl !== undefined && { photoUrl }),
         ...(govtId !== undefined && { govtId }),
+        ...(recoveryEmail !== undefined && {
+          recoveryEmail: String(recoveryEmail || "").trim().toLowerCase(),
+        }),
       },
       { new: true }
     ).select("-password");

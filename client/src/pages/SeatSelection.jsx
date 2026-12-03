@@ -7,6 +7,12 @@ import api, { API_BASE_URL } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { useAIControl } from "../context/AIControlContext";
 import PaymentGatewayModal from "../components/PaymentGatewayModal";
+import {
+  buildTierRows,
+  getSeatPrice,
+  getTheatreSeatTiers,
+  normalizeSeatOrientation,
+} from "../utils/seatLayout";
 
 const CONVENIENCE_FEE_PER_SEAT = 25;
 const GST_RATE = 0.18;
@@ -271,32 +277,10 @@ const SeatSelection = () => {
       .map((l) => l.seatId)
   );
 
-  const sections = [
-    {
-      label: "Balcony",
-      prefix: "B",
-      count: Number(theatre.balconySeatCount) || 20,
-      price: Number(theatre.balconySeatPrice) || 280,
-    },
-    {
-      label: "Middle",
-      prefix: "M",
-      count: Number(theatre.middleSeatCount) || 30,
-      price: Number(theatre.middleSeatPrice) || 190,
-    },
-    {
-      label: "Lower",
-      prefix: "L",
-      count: Number(theatre.lowerSeatCount) || 20,
-      price: Number(theatre.lowerSeatPrice) || 130,
-    },
-  ];
+  const orientation = normalizeSeatOrientation(theatre.seatOrientation);
+  const sections = getTheatreSeatTiers(theatre);
 
-  const subtotal = selectedSeats.reduce((sum, s) => {
-    if (s.startsWith("B")) return sum + (Number(theatre.balconySeatPrice) || 280);
-    if (s.startsWith("M")) return sum + (Number(theatre.middleSeatPrice) || 190);
-    return sum + (Number(theatre.lowerSeatPrice) || 130);
-  }, 0);
+  const subtotal = selectedSeats.reduce((sum, s) => sum + getSeatPrice(s, theatre), 0);
 
   const convenienceFee = selectedSeats.length * CONVENIENCE_FEE_PER_SEAT;
   const gst = Math.round(convenienceFee * GST_RATE);
@@ -484,67 +468,150 @@ const SeatSelection = () => {
           transition={{ duration: 0.28, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
           className="rounded-3xl border border-slate-800 bg-[#111827] p-6"
         >
-          <div className="mx-auto mb-8 max-w-md">
-            <motion.div
-              initial={{ scaleX: 0.6, opacity: 0.4 }}
-              animate={{ scaleX: 1, opacity: 1 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-              className="h-2 rounded-full bg-gradient-to-r from-transparent via-red-500 to-transparent shadow-[0_0_25px_rgba(239,68,68,0.8)]"
-            />
-            <p className="mt-2 text-center text-[11px] font-semibold uppercase tracking-[0.3em] text-slate-500">
-              Cinema Screen This Way
-            </p>
-          </div>
+          {(() => {
+            const screenPos = orientation.screenPosition;
+            const horizontalScreen = (
+              <div className={`mx-auto max-w-md ${screenPos === "BOTTOM" ? "mt-8" : "mb-8"}`}>
+                <motion.div
+                  initial={{ scaleX: 0.6, opacity: 0.4 }}
+                  animate={{ scaleX: 1, opacity: 1 }}
+                  transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                  className="h-2 rounded-full bg-gradient-to-r from-transparent via-red-500 to-transparent shadow-[0_0_25px_rgba(239,68,68,0.8)]"
+                />
+                <p className="mt-2 text-center text-[11px] font-semibold uppercase tracking-[0.3em] text-slate-500">
+                  Cinema Screen This Way
+                </p>
+              </div>
+            );
 
-          <div className="space-y-7">
-            {sections.map((sec, secIdx) => (
-              <motion.div
-                key={sec.prefix}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.24, delay: 0.08 + secIdx * 0.05 }}
-              >
-                <div className="mb-2.5 flex items-center justify-between text-xs">
-                  <span className="font-bold uppercase tracking-wider text-slate-300">
-                    {sec.label} Class
-                  </span>
-                  <span className="font-semibold text-red-400">₹{sec.price} / seat</span>
-                </div>
-                <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">
-                  {Array.from({ length: sec.count }, (_, idx) => {
-                    const seatId = `${sec.prefix}${idx + 1}`;
-                    const isBooked = bookedSet.has(seatId);
-                    const isLocked = lockedByOthers.has(seatId);
-                    const isSelected = selectedSeats.includes(seatId);
+            const verticalScreen = (
+              <div className="flex flex-row items-center justify-center gap-2 md:flex-col md:py-4">
+                <div className="h-2 w-32 rounded-full bg-gradient-to-r from-transparent via-red-500 to-transparent shadow-[0_0_25px_rgba(239,68,68,0.8)] md:h-64 md:w-2 md:bg-gradient-to-b" />
+                <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-slate-500 md:[writing-mode:vertical-rl]">
+                  Screen
+                </span>
+              </div>
+            );
 
+            const tiersContent = (
+              <div className="flex-1 space-y-7 overflow-x-auto">
+                {sections
+                  .filter((sec) => sec.count > 0)
+                  .map((sec, secIdx) => {
+                    const rows = buildTierRows(sec, orientation);
                     return (
-                      <motion.button
-                        key={seatId}
-                        type="button"
-                        disabled={expired || isBooked || isLocked}
-                        onClick={() => toggleSeat(seatId)}
-                        whileHover={!expired && !isBooked && !isLocked ? { scale: 1.07 } : undefined}
-                        whileTap={!expired && !isBooked && !isLocked ? { scale: 0.93 } : undefined}
-                        animate={isSelected ? { scale: 1.04 } : { scale: 1 }}
-                        transition={{ type: "spring", stiffness: 450, damping: 26 }}
-                        className={`rounded-lg py-2 text-xs font-bold transition-colors ${
-                          isBooked
-                            ? "cursor-not-allowed bg-slate-800/40 text-slate-600 line-through"
-                            : isLocked
-                            ? "anim-seat-hold cursor-not-allowed bg-amber-500/30 text-amber-300"
-                            : isSelected
-                            ? "bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30"
-                            : "border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-red-500"
-                        }`}
+                      <motion.div
+                        key={sec.key}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.24, delay: 0.08 + secIdx * 0.05 }}
                       >
-                        {seatId}
-                      </motion.button>
+                        <div className="mb-2.5 flex items-center justify-between text-xs">
+                          <span
+                            className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 font-bold uppercase tracking-wider ${sec.pill}`}
+                          >
+                            {sec.label}
+                          </span>
+                          <span className="font-semibold text-red-400">₹{sec.price} / seat</span>
+                        </div>
+
+                        <div className="space-y-2">
+                          {rows.map((rowSeats, rIdx) => (
+                            <div
+                              key={`${sec.key}-r-${rIdx}`}
+                              className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2"
+                            >
+                              {rowSeats.map((seatId, idxInRow) => {
+                                const seatNum = seatId.slice(sec.prefix.length);
+                                const legacySeatId = sec.legacyPrefix
+                                  ? `${sec.legacyPrefix}${seatNum}`
+                                  : null;
+                                const isBooked =
+                                  bookedSet.has(seatId) ||
+                                  (legacySeatId ? bookedSet.has(legacySeatId) : false);
+                                const isLocked =
+                                  lockedByOthers.has(seatId) ||
+                                  (legacySeatId ? lockedByOthers.has(legacySeatId) : false);
+                                const isSelected = selectedSeats.includes(seatId);
+                                const addAisleGap =
+                                  orientation.aisleGapAfter > 0 &&
+                                  idxInRow + 1 === orientation.aisleGapAfter &&
+                                  idxInRow + 1 < rowSeats.length;
+
+                                return (
+                                  <React.Fragment key={seatId}>
+                                    <motion.button
+                                      type="button"
+                                      disabled={expired || isBooked || isLocked}
+                                      onClick={() => toggleSeat(seatId)}
+                                      whileHover={
+                                        !expired && !isBooked && !isLocked
+                                          ? { scale: 1.07 }
+                                          : undefined
+                                      }
+                                      whileTap={
+                                        !expired && !isBooked && !isLocked
+                                          ? { scale: 0.93 }
+                                          : undefined
+                                      }
+                                      animate={isSelected ? { scale: 1.04 } : { scale: 1 }}
+                                      transition={{ type: "spring", stiffness: 450, damping: 26 }}
+                                      className={`min-w-[44px] rounded-lg px-2 py-2 text-xs font-bold transition-colors ${
+                                        isBooked
+                                          ? "cursor-not-allowed bg-slate-800/40 text-slate-600 line-through"
+                                          : isLocked
+                                          ? "anim-seat-hold cursor-not-allowed bg-amber-500/30 text-amber-300"
+                                          : isSelected
+                                          ? "bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30"
+                                          : "border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-red-500"
+                                      }`}
+                                    >
+                                      {seatId}
+                                    </motion.button>
+                                    {addAisleGap && <div className="w-3 sm:w-5" aria-hidden="true" />}
+                                  </React.Fragment>
+                                );
+                              })}
+                            </div>
+                          ))}
+                        </div>
+                      </motion.div>
                     );
                   })}
+              </div>
+            );
+
+            if (screenPos === "BOTTOM") {
+              return (
+                <>
+                  {tiersContent}
+                  {horizontalScreen}
+                </>
+              );
+            }
+            if (screenPos === "LEFT") {
+              return (
+                <div className="flex flex-col gap-6 md:flex-row md:items-center">
+                  {verticalScreen}
+                  {tiersContent}
                 </div>
-              </motion.div>
-            ))}
-          </div>
+              );
+            }
+            if (screenPos === "RIGHT") {
+              return (
+                <div className="flex flex-col gap-6 md:flex-row md:items-center">
+                  {tiersContent}
+                  {verticalScreen}
+                </div>
+              );
+            }
+            return (
+              <>
+                {horizontalScreen}
+                {tiersContent}
+              </>
+            );
+          })()}
         </motion.div>
 
         <motion.div

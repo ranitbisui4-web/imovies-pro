@@ -1,5 +1,6 @@
 const Movie = require("../models/Movie");
 const Show = require("../models/Show");
+const { getTheatreSeatTiers } = require("../utils/seatLayout");
 
 const isShowExpired = (show) => {
   const dateStr = show?.showdate || "";
@@ -12,8 +13,8 @@ const isShowExpired = (show) => {
   return Date.now() > effectiveStart.getTime();
 };
 
-// Helper: pick available seats for a show given desired tier & count
-const pickAvailableSeats = (show, count = 2, tier = "B") => {
+// Helper: pick available seats for a show given desired tier key & count
+const pickAvailableSeats = (show, count = 2, tierKey = "GOLDEN") => {
   const booked = new Set(show.bookedSeats || []);
   const now = new Date();
   const locked = new Set(
@@ -22,18 +23,16 @@ const pickAvailableSeats = (show, count = 2, tier = "B") => {
       .map((l) => l.seatId)
   );
 
-  const counts = {
-    B: show.theatre?.balconySeatCount || 20,
-    M: show.theatre?.middleSeatCount || 30,
-    L: show.theatre?.lowerSeatCount || 20,
-  };
+  const tiers = getTheatreSeatTiers(show.theatre);
+  const preferred = tiers.find((t) => t.key === tierKey);
+  const orderedTiers = preferred
+    ? [preferred, ...tiers.filter((t) => t.key !== tierKey)]
+    : tiers;
 
-  const order = tier === "B" ? ["B", "M", "L"] : tier === "M" ? ["M", "B", "L"] : ["L", "M", "B"];
   const picked = [];
-
-  for (const prefix of order) {
-    for (let i = 1; i <= counts[prefix]; i++) {
-      const seatId = `${prefix}${i}`;
+  for (const t of orderedTiers) {
+    for (let i = 1; i <= t.count; i++) {
+      const seatId = `${t.prefix}${i}`;
       if (!booked.has(seatId) && !locked.has(seatId)) {
         picked.push(seatId);
         if (picked.length === count) return picked;
@@ -98,9 +97,23 @@ const runFallbackAssistant = (message, movies, shows) => {
     const chosenShow = movieShows[0];
     const countMatch = text.match(/\b([1-6])\b/);
     const seatCount = countMatch ? Number(countMatch[1]) : 2;
-    const tier = text.includes("balcony") ? "B" : text.includes("lower") ? "L" : "M";
-    const seats = pickAvailableSeats(chosenShow, seatCount, tier);
-    const tierLabel = tier === "B" ? "Balcony" : tier === "L" ? "Lower" : "Middle";
+    const tierKey =
+      text.includes("black diamond") || text.includes("diamond")
+        ? "BLACK_DIAMOND"
+        : text.includes("platinum") || text.includes("balcony")
+        ? "PLATINUM"
+        : text.includes("silver") || text.includes("lower")
+        ? "SILVER"
+        : "GOLDEN";
+    const seats = pickAvailableSeats(chosenShow, seatCount, tierKey);
+    const tierLabel =
+      tierKey === "BLACK_DIAMOND"
+        ? "Black Diamond"
+        : tierKey === "PLATINUM"
+        ? "Platinum"
+        : tierKey === "SILVER"
+        ? "Silver"
+        : "Golden";
     const theatreLabel = chosenShow.theatre?.theatreName || "Cinema Hall";
 
     return {
@@ -192,14 +205,16 @@ exports.handleAICommand = async (req, res) => {
         date: s.showdate,
         time: s.showtime,
         prices: {
-          B: s.theatre?.balconySeatPrice,
-          M: s.theatre?.middleSeatPrice,
-          L: s.theatre?.lowerSeatPrice,
+          blackDiamond: s.theatre?.blackDiamondSeatPrice ?? 450,
+          platinum: s.theatre?.platinumSeatPrice ?? s.theatre?.balconySeatPrice ?? 320,
+          golden: s.theatre?.goldenSeatPrice ?? s.theatre?.middleSeatPrice ?? 220,
+          silver: s.theatre?.silverSeatPrice ?? s.theatre?.lowerSeatPrice ?? 140,
         },
         availableSampleSeats: {
-          balcony: pickAvailableSeats(s, 4, "B"),
-          middle: pickAvailableSeats(s, 4, "M"),
-          lower: pickAvailableSeats(s, 4, "L"),
+          blackDiamond: pickAvailableSeats(s, 4, "BLACK_DIAMOND"),
+          platinum: pickAvailableSeats(s, 4, "PLATINUM"),
+          golden: pickAvailableSeats(s, 4, "GOLDEN"),
+          silver: pickAvailableSeats(s, 4, "SILVER"),
         },
       }));
 
