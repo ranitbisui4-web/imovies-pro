@@ -11,13 +11,14 @@
       @top-right {
         content: "Full Stack Development with MERN — Project Documentation | iMovies Pro";
         font-family: "Segoe UI", Calibri, Arial, sans-serif;
-        font-size: 8.5pt;
-        color: #475569;
+        font-size: 8.2pt;
+        color: #0f766e;
+        font-weight: 600;
       }
       @bottom-center {
-        content: "SmartBridge MERN Stack Experiential Learning Program • B.Tech CSE Project Documentation";
+        content: "iMovies Pro • B.Tech CSE • University Roll No: 120001254092";
         font-family: "Segoe UI", Calibri, Arial, sans-serif;
-        font-size: 8.5pt;
+        font-size: 8.2pt;
         color: #475569;
       }
     }
@@ -26,75 +27,78 @@
       @top-right {
         content: "Full Stack Development with MERN — Project Documentation | iMovies Pro";
         font-family: "Segoe UI", Calibri, Arial, sans-serif;
-        font-size: 8.5pt;
-        color: #475569;
+        font-size: 8.2pt;
+        color: #0f766e;
+        font-weight: 600;
       }
     }
 
     * {
       box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
     }
 
     body {
       margin: 0;
       padding: 0;
       font-family: "Segoe UI", Calibri, Arial, sans-serif;
-      font-size: 9.5pt;
+      font-size: 9.4pt;
       line-height: 1.42;
-      color: #1e293b;
+      color: #0f172a;
       background: #ffffff;
     }
 
-    /* Hero Banner */
+    /* Emerald-Teal & Amber Academic Theme */
     .hero-box {
-      background: #1e293b;
+      background: linear-gradient(135deg, #064e3b 0%, #0f172a 72%, #115e59 100%);
       color: #ffffff;
-      padding: 18px 22px 20px 22px;
-      border-bottom: 4px solid #991b1b;
-      margin-bottom: 14px;
+      padding: 16px 20px 18px 20px;
+      border-bottom: 4px solid #f59e0b;
+      border-radius: 6px 6px 0 0;
+      margin-bottom: 12px;
     }
 
     .hero-kicker {
-      font-size: 8.5pt;
+      font-size: 8.2pt;
       font-weight: 700;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.09em;
       text-transform: uppercase;
-      color: #fca5a5;
-      margin: 0 0 8px 0;
+      color: #fcd34d;
+      margin: 0 0 6px 0;
     }
 
     .hero-title {
-      font-size: 18pt;
+      font-size: 16.8pt;
       font-weight: 800;
       line-height: 1.2;
       color: #ffffff;
-      margin: 0 0 8px 0;
+      margin: 0 0 6px 0;
     }
 
     .hero-sub {
-      font-size: 9.2pt;
-      line-height: 1.42;
-      color: #cbd5e1;
+      font-size: 9pt;
+      line-height: 1.4;
+      color: #ccfbf1;
       margin: 0;
     }
 
-    /* Section Headings */
     h2.sec-heading {
-      font-size: 12.5pt;
+      font-size: 12pt;
       font-weight: 700;
-      color: #991b1b;
-      border-bottom: 1.5px solid #991b1b;
+      color: #0f766e;
+      border-bottom: 2px solid #14b8a6;
       padding-bottom: 3px;
-      margin: 14px 0 8px 0;
+      margin: 13px 0 7px 0;
       page-break-after: avoid;
       break-after: avoid;
     }
 
     h3.sub-heading {
-      font-size: 10pt;
+      font-size: 9.8pt;
       font-weight: 700;
-      color: #991b1b;
-      margin: 10px 0 5px 0;
+      color: #0e7490;
+      margin: 9px 0 5px 0;
       page-break-after: avoid;
       break-after: avoid;
     }
@@ -118,19 +122,37 @@
 
     code {
       font-family: Consolas, "Courier New", monospace;
-      font-size: 8.8pt;
-      background: #f1f5f9;
-      color: #0f172a;
+      font-size: 8.5pt;
+      background: #ecfeff;
+      color: #115e59;
       padding: 1px 4px;
       border-radius: 3px;
+      border: 1px solid #ccfbf1;
     }
 
-    /* Tables */
     table {
       width: 100%;
       border-collapse: collapse;
       margin: 6px 0 11px 0;
-      font-size: 8.8pt;
+      font-size: 8.7pt;
+    }
+
+    table.meta-table td {
+      padding: 5px 9px;
+      border: 1px solid #99f6e4;
+      background: #ffffff;
+    }
+
+    table.meta-table td.meta-label {
+      width: 20%;
+      font-weight: 700;
+      background: #f0fdfa;
+      color: #0f766e;
+    }
+
+    table.meta-table td.meta-val {
+      width: 30%;
+      color: #0f172a;
     }
 
     thead {
@@ -143,13 +165,13 @@
     }
 
     th {
-      background: #1e293b;
+      background: #0f3d4c;
       color: #ffffff;
       font-weight: 700;
       text-align: left;
       padding: 6px 8px;
-      border: 1px solid #334155;
-      font-size: 8.6pt;
+      border: 1px solid #115e59;
+      font-size: 8.5pt;
     }
 
     td {
@@ -160,22 +182,21 @@
     }
 
     tbody tr:nth-child(even) {
-      background: #f8fafc;
+      background: #f0fdfa;
     }
 
-    /* Code Blocks */
     .code-block {
-      background: #0f172a;
+      background: #09131c;
       color: #e2e8f0;
-      border-left: 4px solid #991b1b;
+      border-left: 4px solid #f59e0b;
       padding: 8px 11px;
       font-family: Consolas, "Courier New", monospace;
-      font-size: 8.2pt;
+      font-size: 8.1pt;
       line-height: 1.38;
       white-space: pre-wrap;
       word-break: break-word;
       margin: 5px 0 9px 0;
-      border-radius: 3px;
+      border-radius: 4px;
       page-break-inside: avoid;
       break-inside: avoid;
     }
@@ -185,40 +206,45 @@
     }
 
     .code-block .c-highlight {
-      color: #38bdf8;
+      color: #2dd4bf;
     }
 
     .diagram-card {
-      border: 1px solid #cbd5e1;
+      border: 1.5px solid #99f6e4;
       border-radius: 6px;
       background: #f8fafc;
-      padding: 12px;
-      margin: 10px 0 14px 0;
+      padding: 10px 12px;
+      margin: 8px 0 12px 0;
       page-break-inside: avoid;
       break-inside: avoid;
     }
 
     .diagram-caption {
       text-align: center;
-      font-size: 8.5pt;
+      font-size: 8.4pt;
       font-style: italic;
-      color: #475569;
-      margin-top: 6px;
+      color: #0f766e;
+      margin-top: 5px;
     }
 
     .badge {
       display: inline-block;
-      font-size: 7.8pt;
+      font-size: 7.7pt;
       font-weight: 700;
       padding: 1px 6px;
       border-radius: 3px;
-      background: #fee2e2;
-      color: #991b1b;
+      background: #fef3c7;
+      color: #92400e;
     }
 
     .badge-pass {
-      background: #dcfce7;
-      color: #166534;
+      background: #d1fae5;
+      color: #065f46;
+    }
+
+    .badge-open {
+      background: #ffedd5;
+      color: #9a3412;
     }
 
     .badge-info {
@@ -226,267 +252,232 @@
       color: #075985;
     }
 
+    .canvas-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 8px 0 10px 0;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .canvas-box {
+      border-radius: 5px;
+      padding: 8px 9px;
+      font-size: 8.1pt;
+      line-height: 1.35;
+      background: #ffffff;
+    }
+
+    .canvas-box h4 {
+      margin: 0 0 5px 0;
+      font-size: 8.4pt;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .canvas-box ul {
+      margin: 0;
+      padding-left: 14px;
+    }
+
+    .canvas-box li {
+      margin-bottom: 3px;
+    }
+
+    .box-teal { border: 1.5px solid #0d9488; background: #f0fdfa; }
+    .box-teal h4 { color: #0f766e; }
+
+    .box-amber { border: 1.5px solid #d97706; background: #fffbeb; }
+    .box-amber h4 { color: #b45309; }
+
+    .box-indigo { border: 1.5px solid #4f46e5; background: #eef2ff; }
+    .box-indigo h4 { color: #3730a3; }
+
+    .box-emerald { border: 1.5px solid #059669; background: #ecfdf5; }
+    .box-emerald h4 { color: #065f46; }
+
+    .box-sky { border: 1.5px solid #0284c7; background: #f0f9ff; }
+    .box-sky h4 { color: #0369a1; }
+
+    .box-slate { border: 1.5px solid #475569; background: #f8fafc; }
+    .box-slate h4 { color: #1e293b; }
+
     .page-break {
       page-break-before: always;
       break-before: page;
     }
+
+    
   </style>
 </head>
 <body>
-
-  <!-- HERO HEADER -->
   <div class="hero-box">
     <p class="hero-kicker">FULL STACK DEVELOPMENT WITH MERN — PROJECT DOCUMENTATION</p>
     <h1 class="hero-title">iMovies Pro — Cinema Ticket Booking, Per-Theatre Canteen &amp; Operations Platform</h1>
-    <p class="hero-sub">
-      A real-time MERN &amp; Socket.io full-stack platform featuring atomic seat locking, configurable theatre seat orientations (Black Diamond, Platinum, Golden, Silver), per-theatre canteen &amp; seat-delivery console, multi-format video hero banners, Razorpay/SecurePay checkout, customer export tools, Passkey security controls, and an integrated Gemini AI Seat Concierge.
-    </p>
+    <p class="hero-sub">A real-time MERN &amp; Socket.io full-stack platform featuring atomic seat locking, configurable theatre seat orientations (Black Diamond, Platinum, Golden, Silver), per-theatre canteen &amp; seat-delivery console, multi-format video hero banners, Razorpay/SecurePay checkout, customer export tools, Profile Passkey controls, and Gemini AI Concierge.</p>
   </div>
-
-  <!-- SPECIFICATION TABLE -->
   <table>
-    <thead>
-      <tr>
-        <th style="width: 24%;">Attribute</th>
-        <th>Project Specification</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><strong>Project Title</strong></td>
-        <td>iMovies Pro (Full-Stack Cinema Ticket Booking, Canteen Ordering &amp; Theatre Operations Studio)</td>
-      </tr>
-      <tr>
-        <td><strong>Tech Stack</strong></td>
-        <td>MongoDB (Atlas / Mongoose 8.4), Express.js 4.19, React 18 (Vite + Tailwind CSS + Framer Motion), Node.js, Socket.io 4.7, Gemini AI, SimpleWebAuthn, SheetJS (xlsx), jsPDF</td>
-      </tr>
-      <tr>
-        <td><strong>Deployment &amp; Repo</strong></td>
-        <td>Repository: https://github.com/ranitbisui4-web/imovies-pro | Frontend: Vercel CDN | Backend API: Render Cloud Node Service</td>
-      </tr>
-      <tr>
-        <td><strong>Lead Developer</strong></td>
-        <td>Ranit Bisui (B.Tech CSE — Dr. B.C. Roy Engineering College, Roll No: 2503155)</td>
-      </tr>
-      <tr>
-        <td><strong>Document Version</strong></td>
-        <td>v2.0 — December 2026 (Updated with Canteen Console, Seat Orientation, Customer Export, Atomic Locking &amp; Security Hardening)</td>
-      </tr>
-    </tbody>
-  </table>
+        <thead>
+          <tr>
+            <th style="width: 24%;">Attribute</th>
+            <th>Project Specification</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Project Title</strong></td><td>iMovies Pro (Full-Stack Cinema Ticket Booking, Canteen Ordering &amp; Theatre Operations Studio)</td></tr>
+          <tr><td><strong>Tech Stack</strong></td><td>MongoDB (Atlas / Mongoose 8.4), Express.js 4.19, React 18 (Vite + Tailwind CSS + Framer Motion), Node.js, Socket.io 4.7, Gemini AI, SimpleWebAuthn, SheetJS (xlsx), jsPDF</td></tr>
+          <tr><td><strong>Deployment &amp; Repo</strong></td><td>Repository: https://github.com/ranitbisui4-web/imovies-pro | Frontend: Vercel CDN | Backend API: Render Cloud Node Service</td></tr>
+          <tr><td><strong>Lead Developer</strong></td><td>Ranit Bisui (B.Tech CSE — Dr. B.C. Roy Engineering College)</td></tr>
+          <tr><td><strong>University Roll No / Team ID</strong></td><td>University Roll No: <strong>120001254092</strong> &nbsp;|&nbsp; Team ID: &nbsp;</td></tr>
+          <tr><td><strong>Document Version</strong></td><td>v2.0 — December 2026 (Updated with Canteen Console, Seat Orientation, Customer Export, Atomic Locking &amp; Security Hardening)</td></tr>
+        </tbody>
+      </table>
 
-  <!-- 1. INTRODUCTION -->
-  <h2 class="sec-heading">1. Introduction</h2>
-  <ul>
-    <li><strong>Project Title:</strong> iMovies Pro — Full-Stack Movie Ticket Booking, Per-Theatre Canteen &amp; Cinema Operations Platform.</li>
-    <li><strong>Executive Context:</strong> Modern multiplexes require more than static ticket forms. Audiences expect live seat availability without double-booking conflicts, configurable auditorium layouts tailored to each cinema hall, seamless UPI/Razorpay checkout, in-seat snack ordering, and AI-assisted movie discovery. Simultaneously, Cinema Administrators, Canteen Staff, and Head Managers need isolated, role-scoped tools for scheduling showtimes, shifting intermission/delay windows, managing per-theatre canteen fulfillment, and exporting registered customer records.</li>
-  </ul>
+      <h2 class="sec-heading">1. Introduction</h2>
+      <ul>
+        <li><strong>Project Title:</strong> iMovies Pro — Full-Stack Movie Ticket Booking, Per-Theatre Canteen &amp; Cinema Operations Platform.</li>
+        <li><strong>Executive Context:</strong> Modern multiplexes require more than static ticket forms. Audiences expect live seat availability without double-booking conflicts, configurable auditorium layouts tailored to each cinema hall, seamless UPI/Razorpay checkout, in-seat snack ordering, and AI-assisted movie discovery. Simultaneously, Cinema Administrators, Canteen Staff, and Head Managers need isolated, role-scoped tools for scheduling showtimes, shifting intermission/delay windows, managing per-theatre canteen fulfillment, and exporting registered customer records.</li>
+      </ul>
 
-  <h3 class="sub-heading">Team Members &amp; Roles</h3>
-  <table>
-    <thead>
-      <tr>
-        <th style="width: 18%;">Team Member</th>
-        <th style="width: 32%;">Role &amp; Responsibilities</th>
-        <th>Key Deliverables</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td rowspan="3" style="font-size: 12pt; font-weight: 800; vertical-align: middle; text-align: center;">Ranit Bisui</td>
-        <td><strong>Full-Stack Architect &amp; Lead MERN Developer</strong></td>
-        <td>React 18 SPA, Node/Express REST APIs, 16 Mongoose schemas, atomic <code>findOneAndUpdate</code> seat locking, Socket.io real-time sync, Gemini AI Concierge, and GitHub/Vercel/Render deployment.</td>
-      </tr>
-      <tr>
-        <td><strong>UI/UX &amp; Frontend Engineering</strong></td>
-        <td>Dark cinema Tailwind UI, multi-orientation interactive seat map (Black Diamond/Platinum/Golden/Silver), Canteen Seat-Delivery Console, Registered Customers Excel/PDF export, and Profile Security settings.</td>
-      </tr>
-      <tr>
-        <td><strong>Security, Backend QA &amp; Database Ops</strong></td>
-        <td>Four-role RBAC (User, Canteen Admin, Theatre Admin, Head Manager), Razorpay HMAC verification, rate-limited Passkey &amp; OTP endpoints, and MongoDB seeding/indexing.</td>
-      </tr>
-    </tbody>
-  </table>
+      <h3 class="sub-heading">Team Members &amp; Roles</h3>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 18%;">Team Member</th>
+            <th style="width: 32%;">Role &amp; Responsibilities</th>
+            <th>Key Deliverables</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td rowspan="3" style="font-size: 11.5pt; font-weight: 800; vertical-align: middle; text-align: center;">Ranit Bisui<br/><span style="font-size: 8pt; font-weight: 600; color: #0f766e;">Univ Roll: 120001254092</span></td>
+            <td><strong>Full-Stack Architect &amp; Lead MERN Developer</strong></td>
+            <td>React 18 SPA, Node/Express REST APIs, 16 Mongoose schemas, atomic <code>findOneAndUpdate</code> seat locking, Socket.io real-time sync, Gemini AI Concierge, and GitHub/Vercel/Render deployment.</td>
+          </tr>
+          <tr>
+            <td><strong>UI/UX &amp; Frontend Engineering</strong></td>
+            <td>Dark cinema Tailwind UI, multi-orientation interactive seat map (Black Diamond/Platinum/Golden/Silver), Canteen Seat-Delivery Console, Registered Customers Excel/PDF export, and Profile Security settings.</td>
+          </tr>
+          <tr>
+            <td><strong>Security, Backend QA &amp; Database Ops</strong></td>
+            <td>Four-role RBAC (User, Canteen Admin, Theatre Admin, Head Manager), Razorpay HMAC verification, rate-limited Passkey &amp; OTP endpoints, and MongoDB seeding/indexing.</td>
+          </tr>
+        </tbody>
+      </table>
 
-  <!-- 2. PROJECT OVERVIEW -->
-  <h2 class="sec-heading">2. Project Overview</h2>
-  <h3 class="sub-heading">Purpose &amp; Goals</h3>
-  <p>
-    iMovies Pro eliminates seat double-booking race conditions, rigid auditorium layouts, manual showtime delay propagation, and disconnected snack counters. By unifying MongoDB atomic updates, Express REST endpoints, React Context caching, and Socket.io room broadcasts, the system guarantees real-time consistency across ticket booking, canteen delivery, and theatre governance.
-  </p>
+      <h2 class="sec-heading">2. Project Overview</h2>
+      <p>iMovies Pro eliminates seat double-booking race conditions, rigid auditorium layouts, manual showtime delay propagation, and disconnected snack counters by unifying MongoDB atomic updates, Express REST endpoints, React Context caching, and Socket.io room broadcasts.</p>
+      <ul>
+        <li><strong>Interactive Multi-Format Hero Banner Carousel:</strong> Supports posters, MP4/WebM trailers, and YouTube embeds with configurable slide intervals (2–1,800s), Sound On/Off toggle, and <code>IntersectionObserver</code> scroll-aware auto-muting.</li>
+        <li><strong>Four-Tier Auditorium Map &amp; Per-Theatre Seat Orientation Editor:</strong> Replaces generic "Class" naming with <strong>Black Diamond</strong> (<code>BD</code>), <strong>Platinum</strong> (<code>P</code>), <strong>Golden</strong> (<code>G</code>), and <strong>Silver</strong> (<code>S</code>) tiers (backward compatible with legacy <code>B/M/L</code> seats). Managers and Theatre Admins customize <code>screenPosition</code> (<code>TOP/BOTTOM/LEFT/RIGHT</code>), tier order, <code>seatsPerRow</code> (4–20), <code>aisleGapAfter</code>, and <code>numberingDirection</code> (<code>LTR/RTL</code>).</li>
+        <li><strong>Atomic Real-Time Seat Locking &amp; Dual-Mode Checkout:</strong> Concurrent selection uses atomic <code>Show.findOneAndUpdate</code> queries with 5-minute TTL lock tokens (eliminating <code>VersionError</code> collisions) plus Razorpay HMAC &amp; UPI QR checkout and 75%/90% smart refund tiers.</li>
+        <li><strong>Per-Theatre Canteen Portal &amp; Seat-Delivery Console:</strong> Customers order snacks linked to active booked seats (36% loyalty discount after 7 movies within 57 days), while scoped Canteen Admins update statuses (<code>RECEIVED → PREPARING → READY → DELIVERED</code>).</li>
+        <li><strong>Four-Role RBAC &amp; Registered Customers Export:</strong> Clean customer onboarding (without forced passkey screens), theatre-scoped Canteen Admins added strictly by Head Manager/Admin, and a dedicated <code>/customers</code> directory with instant Excel (<code>.xlsx</code>) and PDF exports.</li>
+      </ul>
 
-  <h3 class="sub-heading">Key Features &amp; Functionalities</h3>
-  <ul>
-    <li><strong>Interactive Multi-Format Hero Banner Carousel:</strong> Supports high-resolution posters, direct MP4/WebM trailers, and YouTube embeds with configurable slide intervals (2–1,800 seconds), persisted ordering, Sound On/Off toggle, and <code>IntersectionObserver</code> scroll-aware auto-muting.</li>
-    <li><strong>Four-Tier Auditorium Map &amp; Per-Theatre Seat Orientation Editor:</strong> Replaces generic "Class" naming with <strong>Black Diamond</strong> (<code>BD</code>), <strong>Platinum</strong> (<code>P</code>), <strong>Golden</strong> (<code>G</code>), and <strong>Silver</strong> (<code>S</code>) tiers (backward compatible with legacy <code>B/M/L</code> seats). Managers and Theatre Admins customize <code>screenPosition</code> (<code>TOP</code>, <code>BOTTOM</code>, <code>LEFT</code>, <code>RIGHT</code>), tier order, <code>seatsPerRow</code> (4–20), <code>aisleGapAfter</code>, and <code>numberingDirection</code> (<code>LTR</code>/<code>RTL</code>) with a live layout preview.</li>
-    <li><strong>Atomic Real-Time Seat Locking &amp; Dual-Mode Checkout:</strong> Concurrent seat selection uses atomic Mongoose <code>Show.findOneAndUpdate</code> queries with 5-minute TTL lock tokens (preventing <code>VersionError</code> collisions) and broadcasts live updates via Socket.io. Checkout supports both Razorpay HMAC-verified payments and simulated SecurePay UPI/QR checkout with promo codes (<code>IMOVIES20</code>, <code>IMOVIES10</code>, <code>FIRST50</code>) and 75%/90% smart refund tiers.</li>
-    <li><strong>Per-Theatre Canteen Portal &amp; Seat-Delivery Order Console:</strong> Every cinema operates an isolated canteen menu and live order queue. Customers order snacks linked to their active booking and seat numbers (earning a 36% loyalty discount after 7 movies within 57 days), while Canteen Admins view exact customer names, seat locations, and update fulfillment statuses (<code>RECEIVED → PREPARING → READY → DELIVERED</code>).</li>
-    <li><strong>Four-Role RBAC &amp; Registered Customers Export:</strong> Distinct permissions for Customers (<code>user</code>), Canteen Staff (<code>canteen_admin</code>, added solely by Head Manager or that theatre's approved Admin), Theatre Admins (<code>admin</code>), and Head Managers (<code>manager</code>). Includes a dedicated <code>/customers</code> directory with instant <strong>Excel (.xlsx)</strong> and <strong>PDF (.pdf)</strong> export.</li>
-    <li><strong>Smart Delay Auto-Recovery, AI Concierge &amp; Profile Passkey Vault:</strong> Automated intermission/end-time math with downstream delay notifications, Gemini AI natural-language seat/screen navigation, and WebAuthn Passkey management, 8 backup recovery codes, and OTP email verification in Profile Settings.</li>
-  </ul>
+      <h2 class="sec-heading">3. Architecture</h2>
+      <div class="diagram-card">
+        <svg viewBox="0 0 780 245" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr15" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e" />
+            </marker>
+          </defs>
+          <rect x="8" y="8" width="172" height="200" rx="8" fill="#ffffff" stroke="#0d9488" stroke-width="1.5" />
+          <text x="94" y="25" text-anchor="middle" font-size="8.8" font-weight="700" fill="#0f766e">CLIENT PRESENTATION (REACT)</text>
+          <rect x="200" y="8" width="350" height="200" rx="8" fill="#ffffff" stroke="#0f3d4c" stroke-width="1.5" />
+          <text x="375" y="25" text-anchor="middle" font-size="8.8" font-weight="700" fill="#0f3d4c">APPLICATION &amp; REAL-TIME SERVER</text>
+          <rect x="570" y="8" width="202" height="200" rx="8" fill="#ffffff" stroke="#d97706" stroke-width="1.5" />
+          <text x="671" y="25" text-anchor="middle" font-size="8.8" font-weight="700" fill="#b45309">DATA &amp; EXTERNAL SERVICES</text>
 
-  <!-- 3. ARCHITECTURE -->
-  <h2 class="sec-heading">3. Architecture</h2>
-  <p>
-    iMovies Pro implements a decoupled three-tier MERN architecture augmented by a WebSocket layer (Socket.io) and external cloud integrations (MongoDB Atlas, Google OAuth 2.0, Razorpay, Nodemailer SMTP, and Gemini AI).
-  </p>
+          <rect x="20" y="38" width="148" height="44" rx="5" fill="#f0fdfa" stroke="#0d9488" />
+          <text x="94" y="56" text-anchor="middle" font-size="9.2" font-weight="700" fill="#115e59">Customer Storefront</text>
+          <text x="94" y="70" text-anchor="middle" font-size="7.6" fill="#334155">Home • Shows • Seat Map • Canteen</text>
 
-  <!-- Inline Crisp SVG Architecture Diagram -->
-  <div class="diagram-card">
-    <svg viewBox="0 0 780 250" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="iMovies Pro System Architecture Diagram">
-      <defs>
-        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
-        </marker>
-      </defs>
+          <rect x="20" y="94" width="148" height="44" rx="5" fill="#fffbeb" stroke="#d97706" />
+          <text x="94" y="112" text-anchor="middle" font-size="9.2" font-weight="700" fill="#92400e">Admin &amp; Manager Studio</text>
+          <text x="94" y="126" text-anchor="middle" font-size="7.6" fill="#334155">Orientation • Staff • Customers Export</text>
 
-      <!-- Column Containers -->
-      <rect x="8" y="8" width="172" height="205" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" />
-      <text x="94" y="25" text-anchor="middle" font-size="9" font-weight="700" fill="#991b1b">CLIENT PRESENTATION (REACT)</text>
+          <rect x="20" y="150" width="148" height="44" rx="5" fill="#eef2ff" stroke="#4f46e5" />
+          <text x="94" y="168" text-anchor="middle" font-size="9.2" font-weight="700" fill="#3730a3">Canteen Fulfillment UI</text>
+          <text x="94" y="182" text-anchor="middle" font-size="7.6" fill="#334155">Theatre Menu • Live Seat Orders</text>
 
-      <rect x="200" y="8" width="350" height="205" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" />
-      <text x="375" y="25" text-anchor="middle" font-size="9" font-weight="700" fill="#1e293b">APPLICATION &amp; REAL-TIME SERVER (NODE + EXPRESS)</text>
+          <rect x="216" y="38" width="150" height="46" rx="5" fill="#f8fafc" stroke="#0f3d4c" />
+          <text x="291" y="56" text-anchor="middle" font-size="9.2" font-weight="700" fill="#0f172a">14 Express Routers</text>
+          <text x="291" y="70" text-anchor="middle" font-size="7.4" fill="#475569">/auth /manager /theatres /canteen</text>
 
-      <rect x="570" y="8" width="202" height="205" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" />
-      <text x="671" y="25" text-anchor="middle" font-size="9" font-weight="700" fill="#0f766e">DATA &amp; EXTERNAL SERVICES</text>
+          <rect x="384" y="38" width="150" height="46" rx="5" fill="#f8fafc" stroke="#0f3d4c" />
+          <text x="459" y="56" text-anchor="middle" font-size="9.2" font-weight="700" fill="#0f172a">RBAC &amp; Security Guards</text>
+          <text x="459" y="70" text-anchor="middle" font-size="7.4" fill="#475569">JWT • adminOnly • canteenAdminOnly</text>
 
-      <!-- Left Column Boxes -->
-      <rect x="20" y="40" width="148" height="44" rx="6" fill="#eff6ff" stroke="#3b82f6" />
-      <text x="94" y="58" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e3a8a">Customer Storefront</text>
-      <text x="94" y="72" text-anchor="middle" font-size="7.8" fill="#334155">Home • Shows • Seat Map • Canteen</text>
+          <rect x="216" y="98" width="150" height="46" rx="5" fill="#ecfdf5" stroke="#059669" />
+          <text x="291" y="116" text-anchor="middle" font-size="9.2" font-weight="700" fill="#065f46">Atomic Booking Engine</text>
+          <text x="291" y="130" text-anchor="middle" font-size="7.4" fill="#334155">findOneAndUpdate • TTL • Refunds</text>
 
-      <rect x="20" y="96" width="148" height="44" rx="6" fill="#fef2f2" stroke="#ef4444" />
-      <text x="94" y="114" text-anchor="middle" font-size="9.5" font-weight="700" fill="#991b1b">Admin &amp; Manager Studio</text>
-      <text x="94" y="128" text-anchor="middle" font-size="7.8" fill="#334155">Orientation • Staff • Customers Export</text>
+          <rect x="384" y="98" width="150" height="46" rx="5" fill="#e0f2fe" stroke="#0284c7" />
+          <text x="459" y="116" text-anchor="middle" font-size="9.2" font-weight="700" fill="#075985">Socket.io Event Bus</text>
+          <text x="459" y="130" text-anchor="middle" font-size="7.4" fill="#334155">Live Seats • Canteen • Delays</text>
 
-      <rect x="20" y="152" width="148" height="44" rx="6" fill="#fffbeb" stroke="#f59e0b" />
-      <text x="94" y="170" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">Canteen Fulfillment UI</text>
-      <text x="94" y="184" text-anchor="middle" font-size="7.8" fill="#334155">Theatre Menu • Live Seat Orders</text>
+          <rect x="216" y="158" width="318" height="36" rx="5" fill="#f0fdfa" stroke="#0d9488" />
+          <text x="375" y="179" text-anchor="middle" font-size="8.6" font-weight="700" fill="#115e59">Profile Passkey Vault • Seat Orientation Normalizer • Break Math</text>
 
-      <!-- Middle Column Boxes -->
-      <rect x="216" y="40" width="150" height="48" rx="6" fill="#f8fafc" stroke="#475569" />
-      <text x="291" y="59" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f172a">REST API Gateway</text>
-      <text x="291" y="73" text-anchor="middle" font-size="7.5" fill="#475569">/auth /manager /theatres /canteen</text>
+          <rect x="584" y="38" width="174" height="52" rx="5" fill="#ecfdf5" stroke="#059669" />
+          <text x="671" y="56" text-anchor="middle" font-size="9.2" font-weight="700" fill="#065f46">MongoDB Atlas (16 Models)</text>
+          <text x="671" y="70" text-anchor="middle" font-size="7.4" fill="#334155">Users, Theatres, Shows, Bookings,</text>
+          <text x="671" y="81" text-anchor="middle" font-size="7.4" fill="#334155">Canteen, Authenticators, Recovery</text>
 
-      <rect x="384" y="40" width="150" height="48" rx="6" fill="#f8fafc" stroke="#475569" />
-      <text x="459" y="59" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f172a">RBAC &amp; Security Guards</text>
-      <text x="459" y="73" text-anchor="middle" font-size="7.5" fill="#475569">JWT • adminOnly • canteenAdminOnly</text>
+          <rect x="584" y="102" width="174" height="42" rx="5" fill="#fffbeb" stroke="#d97706" />
+          <text x="671" y="120" text-anchor="middle" font-size="9" font-weight="700" fill="#92400e">Google OAuth &amp; Razorpay</text>
+          <text x="671" y="133" text-anchor="middle" font-size="7.4" fill="#475569">Identity Verification &amp; HMAC Checkout</text>
 
-      <rect x="216" y="102" width="150" height="48" rx="6" fill="#f0fdf4" stroke="#16a34a" />
-      <text x="291" y="121" text-anchor="middle" font-size="9.5" font-weight="700" fill="#14532d">Atomic Booking Engine</text>
-      <text x="291" y="135" text-anchor="middle" font-size="7.5" fill="#334155">findOneAndUpdate • TTL Locks • Refunds</text>
+          <rect x="584" y="154" width="174" height="40" rx="5" fill="#f0f9ff" stroke="#0284c7" />
+          <text x="671" y="172" text-anchor="middle" font-size="9" font-weight="700" fill="#075985">Gemini AI &amp; SMTP Mailer</text>
+          <text x="671" y="185" text-anchor="middle" font-size="7.4" fill="#475569">Natural Search • Tickets &amp; OTP</text>
 
-      <rect x="384" y="102" width="150" height="48" rx="6" fill="#eef2ff" stroke="#4f46e5" />
-      <text x="459" y="121" text-anchor="middle" font-size="9.5" font-weight="700" fill="#312e81">Socket.io Event Bus</text>
-      <text x="459" y="135" text-anchor="middle" font-size="7.5" fill="#334155">Live Seats • Canteen Status • Delays</text>
+          <line x1="168" y1="60" x2="214" y2="60" stroke="#0f766e" stroke-width="1.4" marker-end="url(#arr15)" />
+          <line x1="168" y1="116" x2="214" y2="120" stroke="#0f766e" stroke-width="1.4" marker-end="url(#arr15)" />
+          <line x1="534" y1="64" x2="582" y2="64" stroke="#0f766e" stroke-width="1.4" marker-end="url(#arr15)" />
+          <line x1="534" y1="122" x2="582" y2="122" stroke="#0f766e" stroke-width="1.4" marker-end="url(#arr15)" />
+          <line x1="534" y1="174" x2="582" y2="174" stroke="#0f766e" stroke-width="1.4" marker-end="url(#arr15)" />
 
-      <rect x="216" y="162" width="318" height="36" rx="6" fill="#faf5ff" stroke="#9333ea" />
-      <text x="375" y="183" text-anchor="middle" font-size="8.8" font-weight="700" fill="#581c87">Passkey WebAuthn + Recovery Engine • Seat Layout Normalizer • Break Math</text>
+          <rect x="8" y="216" width="764" height="22" rx="4" fill="#f0fdfa" stroke="#0d9488" />
+          <text x="390" y="230" text-anchor="middle" font-size="8" font-weight="600" fill="#115e59">Flow: React SPA (Axios JWT + Socket.io) → Express RBAC &amp; Rate Limiters → Atomic Mongoose Queries → MongoDB Atlas / Gateways</text>
+        </svg>
+        <div class="diagram-caption">Figure 1: Three-Tier MERN, Real-Time WebSocket &amp; Security Architecture — iMovies Pro v2.0</div>
+      </div>
 
-      <!-- Right Column Boxes -->
-      <rect x="584" y="40" width="174" height="54" rx="6" fill="#ecfdf5" stroke="#10b981" />
-      <text x="671" y="59" text-anchor="middle" font-size="9.5" font-weight="700" fill="#065f46">MongoDB Atlas (16 Models)</text>
-      <text x="671" y="73" text-anchor="middle" font-size="7.5" fill="#334155">Users, Theatres, Shows, Bookings,</text>
-      <text x="671" y="84" text-anchor="middle" font-size="7.5" fill="#334155">Canteen, Authenticators, Recovery</text>
+      <h3 class="sub-heading">Database Schema &amp; Collections (16 Mongoose Models)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 22%;">Collection / Model</th>
+            <th style="width: 44%;">Key Fields</th>
+            <th>Relationships &amp; Validation Rules</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>User</strong></td><td><code>username, email, password, googleId, role, isApproved, assignedTheatres[], theatreName, phone, emailVerified, recoveryEmail</code></td><td>Unique email index; enforces <code>user | canteen_admin | admin | manager</code> RBAC, Google OAuth, and optional verified recovery email.</td></tr>
+          <tr><td><strong>Theatre</strong></td><td><code>theatreName, city, location, screens, blackDiamond/platinum/golden/silver SeatPrice &amp; SeatCount, seatOrientation, isActive</code></td><td>Stores custom <code>screenPosition</code>, <code>tierOrder</code>, <code>seatsPerRow</code>, <code>aisleGapAfter</code>, <code>numberingDirection</code>; preserves legacy <code>B/M/L</code> parity.</td></tr>
+          <tr><td><strong>Movie</strong></td><td><code>movieName, description, genres[], language, runtime, certification, rating, releaseDate, posterUrl, bannerUrl, trailerUrl, cast[]</code></td><td>Referenced by <code>Show</code> and <code>Banner</code>; deleting a movie cascades cleanup to orphaned showtimes.</td></tr>
+          <tr><td><strong>Show</strong></td><td><code>movie, theatre, screenName, showdate, showtime, breakStartTime, breakEndTime, delayMinutes, bookedSeats[], lockedSeats[]</code></td><td>Atomic <code>findOneAndUpdate</code> operations prevent race conditions and Mongoose <code>VersionError</code> on <code>lockedSeats</code> and <code>bookedSeats</code>.</td></tr>
+          <tr><td><strong>Booking</strong></td><td><code>bookingId, user, show, movieTitle, theatreName, seats[], totalPrice, status, refundRate, refundAmount, paymentMethod</code></td><td>Immutable ticket snapshot with QR payload, 75% cancellation refund, and automatic 90% upgrade when cancelled seats are rebooked.</td></tr>
+          <tr><td><strong>CanteenItem &amp; CanteenOrder</strong></td><td><strong>Item:</strong> <code>theatre, name, category, price, isVeg, inStock</code><br/><strong>Order:</strong> <code>orderCode, user, booking, theatre, seatNumbers[], items[], totalAmount, status</code></td><td>Scoped strictly per <code>theatre</code>; links directly to active movie ticket seats and tracks fulfillment status to <code>DELIVERED</code>.</td></tr>
+          <tr><td><strong>Banner, City, Favorite, Review, Notification</strong></td><td><code>slideIntervalSec (2–1800), order</code>; City <code>name, state</code>; Movie ratings &amp; watchlist; in-app role notifications</td><td>Supports persisted banner order, official city governance, user reviews, and real-time notification delivery.</td></tr>
+          <tr><td><strong>Authenticator, RecoveryCode, RecoveryToken, WebAuthnChallenge</strong></td><td><code>credentialID, publicKey, counter, deviceType, friendlyName</code>; hashed one-time <code>codeHash</code>; TTL challenge &amp; OTP tokens</td><td>Stores WebAuthn credentials with replay-counter checks, 5-min challenge TTL index, and 15-min single-use recovery tokens.</td></tr>
+        </tbody>
+      </table>
 
-      <rect x="584" y="106" width="174" height="42" rx="6" fill="#f1f5f9" stroke="#64748b" />
-      <text x="671" y="124" text-anchor="middle" font-size="9.2" font-weight="700" fill="#0f172a">Google OAuth &amp; Razorpay</text>
-      <text x="671" y="137" text-anchor="middle" font-size="7.5" fill="#475569">Identity Verification &amp; HMAC Checkout</text>
-
-      <rect x="584" y="158" width="174" height="40" rx="6" fill="#fff7ed" stroke="#ea580c" />
-      <text x="671" y="176" text-anchor="middle" font-size="9.2" font-weight="700" fill="#9a3412">Gemini AI &amp; SMTP Mailer</text>
-      <text x="671" y="189" text-anchor="middle" font-size="7.5" fill="#475569">Natural Search • Tickets &amp; Recovery OTP</text>
-
-      <!-- Arrows -->
-      <line x1="168" y1="62" x2="214" y2="62" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)" />
-      <line x1="168" y1="118" x2="214" y2="124" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)" />
-      <line x1="366" y1="64" x2="382" y2="64" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)" />
-      <line x1="534" y1="67" x2="582" y2="67" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)" />
-      <line x1="534" y1="126" x2="582" y2="126" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)" />
-      <line x1="534" y1="178" x2="582" y2="178" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)" />
-
-      <!-- Bottom Flow Legend -->
-      <rect x="8" y="222" width="764" height="22" rx="4" fill="#fef3c7" stroke="#f59e0b" />
-      <text x="390" y="236" text-anchor="middle" font-size="8" font-weight="600" fill="#78350f">
-        Flow: React SPA (Axios JWT + Socket.io) → Express RBAC &amp; Rate Limiters → Atomic Mongoose Queries → MongoDB Atlas / External Gateways
-      </text>
-    </svg>
-    <div class="diagram-caption">Figure 1: Three-Tier MERN, Real-Time WebSocket &amp; Security Architecture — iMovies Pro v2.0</div>
-  </div>
-
-  <h3 class="sub-heading">Database Schema &amp; Collections (MongoDB + Mongoose)</h3>
-  <table>
-    <thead>
-      <tr>
-        <th style="width: 21%;">Collection / Model</th>
-        <th style="width: 44%;">Key Fields</th>
-        <th>Relationships &amp; Validation Rules</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><strong>User</strong></td>
-        <td><code>username, email, password, googleId, authProvider, role, isApproved, assignedTheatres[], theatreName, phone, emailVerified, recoveryEmail</code></td>
-        <td>Unique email index; supports <code>user | canteen_admin | admin | manager</code> RBAC, Google OAuth, and optional verified recovery email.</td>
-      </tr>
-      <tr>
-        <td><strong>Theatre</strong></td>
-        <td><code>theatreName, city, location, screens, blackDiamond/platinum/golden/silver SeatPrice &amp; SeatCount, seatOrientation, isActive</code></td>
-        <td>Stores custom <code>screenPosition</code>, <code>tierOrder</code>, <code>seatsPerRow</code>, <code>aisleGapAfter</code>, <code>numberingDirection</code>; preserves legacy <code>B/M/L</code> parity.</td>
-      </tr>
-      <tr>
-        <td><strong>Movie</strong></td>
-        <td><code>movieName, description, genres[], language, runtime, certification, rating, releaseDate, posterUrl, bannerUrl, trailerUrl, cast[]</code></td>
-        <td>Referenced by <code>Show</code> and <code>Banner</code>; deleting a movie cascades cleanup to orphaned showtimes.</td>
-      </tr>
-      <tr>
-        <td><strong>Show</strong></td>
-        <td><code>movie, theatre, screenName, showdate, showtime, breakStartTime, breakEndTime, delayMinutes, bookedSeats[], lockedSeats[]</code></td>
-        <td>Atomic <code>findOneAndUpdate</code> operations prevent race conditions and Mongoose <code>VersionError</code> on <code>lockedSeats</code> and <code>bookedSeats</code>.</td>
-      </tr>
-      <tr>
-        <td><strong>Booking</strong></td>
-        <td><code>bookingId, user, show, movieTitle, theatreName, seats[], totalPrice, status, refundRate, refundAmount, paymentMethod</code></td>
-        <td>Immutable ticket snapshot with QR payload, 75% cancellation refund, and automatic 90% upgrade when cancelled seats are rebooked.</td>
-      </tr>
-      <tr>
-        <td><strong>CanteenItem &amp; CanteenOrder</strong></td>
-        <td><strong>Item:</strong> <code>theatre, name, category, price, isVeg, inStock</code><br/><strong>Order:</strong> <code>orderCode, user, booking, theatre, seatNumbers[], items[], totalAmount, status</code></td>
-        <td>Scoped strictly per <code>theatre</code>; links directly to active movie ticket seats and tracks fulfillment status to <code>DELIVERED</code>.</td>
-      </tr>
-      <tr>
-        <td><strong>Banner, City, Favorite, Review, Notification</strong></td>
-        <td><code>slideIntervalSec (2–1800), order</code>; City <code>name, state</code>; Movie ratings &amp; watchlist; in-app role notifications</td>
-        <td>Supports persisted banner order, official city governance, user reviews, and real-time notification delivery.</td>
-      </tr>
-      <tr>
-        <td><strong>Authenticator, RecoveryCode, RecoveryToken, WebAuthnChallenge</strong></td>
-        <td><code>credentialID, publicKey, counter, deviceType, friendlyName</code>; hashed one-time <code>codeHash</code>; TTL challenge &amp; OTP tokens</td>
-        <td>Stores WebAuthn credentials with replay-counter checks, 5-min challenge TTL index, and 15-min single-use recovery tokens.</td>
-      </tr>
-    </tbody>
-  </table>
-
-  <!-- 4. SETUP INSTRUCTIONS -->
-  <h2 class="sec-heading">4. Setup Instructions</h2>
-  <h3 class="sub-heading">Prerequisites</h3>
-  <ul>
-    <li><strong>Node.js:</strong> v18.x LTS or v20.x+ with npm (v9+).</li>
-    <li><strong>MongoDB:</strong> MongoDB Community Server (local) or MongoDB Atlas URI.</li>
-    <li><strong>Optional Integrations:</strong> Google OAuth Client ID, Gemini API Key, Razorpay Key ID/Secret, and SMTP credentials.</li>
-  </ul>
-
-  <h3 class="sub-heading">Step-by-Step Installation</h3>
-  <div class="code-block"><span class="c-comment"># Step 1 — Clone the repository</span>
-git clone https://github.com/ranitbisui4-web/imovies-pro.git
-cd imovies-pro
-
-<span class="c-comment"># Step 2 — Install backend &amp; frontend dependencies</span>
+      <h2 class="sec-heading">4. Setup Instructions</h2>
+      <ul>
+        <li><strong>Prerequisites:</strong> Node.js v18/v20+ LTS, MongoDB Community or Atlas URI, and optional Google OAuth, Gemini AI, Razorpay, and SMTP keys.</li>
+      </ul>
+      <div class="code-block"><span class="c-comment"># Step 1 — Clone repository &amp; install dependencies</span>
+git clone https://github.com/ranitbisui4-web/imovies-pro.git &amp;&amp; cd imovies-pro
 cd server &amp;&amp; npm install
-cd ../client &amp;&amp; npm install</div>
+cd ../client &amp;&amp; npm install
 
-  <div class="code-block"><span class="c-comment"># Step 3 — Configure Environment Variables (use server/.env.example as template)</span>
-<span class="c-highlight"># server/.env</span>
+<span class="c-highlight"># server/.env (replace placeholders with your values)</span>
 PORT=5000
 MONGO_URI=mongodb://127.0.0.1:27017/imovies_pro
 JWT_SECRET=&lt;your_strong_jwt_secret&gt;
@@ -507,209 +498,96 @@ WEBAUTHN_ORIGIN=http://localhost:5173
 VITE_API_URL=http://localhost:5000
 VITE_GOOGLE_CLIENT_ID=&lt;optional_google_oauth_client_id&gt;</div>
 
-  <!-- 5. FOLDER STRUCTURE -->
-  <h2 class="sec-heading">5. Folder Structure</h2>
-  <div class="code-block">imovies-pro/
+      <h2 class="sec-heading">5. Folder Structure</h2>
+      <div class="code-block">imovies-pro/
 ├── client/                              <span class="c-comment"># React 18 + Vite + Tailwind CSS Frontend</span>
 │   ├── src/
-│   │   ├── components/                  <span class="c-comment"># HeroBannerCarousel, MovieCard, Navbar, AIAssistant,</span>
-│   │   │                                <span class="c-comment"># PaymentGatewayModal, TicketQRModal</span>
+│   │   ├── components/                  <span class="c-comment"># AIAssistant, HeroBannerCarousel, MovieCard, Navbar, PaymentGatewayModal, TicketQRModal</span>
 │   │   ├── context/                     <span class="c-comment"># AuthContext.jsx, AIControlContext.jsx</span>
-│   │   ├── pages/                       <span class="c-comment"># Home, MovieDetails, MovieShows, SeatSelection, Canteen,</span>
-│   │   │                                <span class="c-comment"># MyBookings, Favorites, Login, Register, ProfileSettings,</span>
-│   │   │                                <span class="c-comment"># AdminDashboard, RegisteredCustomers</span>
-│   │   ├── services/api.js              <span class="c-comment"># Axios client with JWT interceptor &amp; credentials</span>
-│   │   └── utils/seatLayout.js          <span class="c-comment"># Standardized 4-tier layout &amp; orientation engine</span>
+│   │   ├── pages/                       <span class="c-comment"># Home, MovieDetails, MovieShows, SeatSelection, Canteen, MyBookings,</span>
+│   │   │                                <span class="c-comment"># Favorites, Login, Register, ProfileSettings, AdminDashboard, RegisteredCustomers</span>
+│   │   ├── services/api.js              <span class="c-comment"># Axios client with JWT interceptor</span>
+│   │   └── utils/seatLayout.js          <span class="c-comment"># Shared 4-tier layout &amp; orientation normalizer</span>
 │   └── package.json
 ├── server/                              <span class="c-comment"># Node.js + Express + Socket.io Backend</span>
 │   ├── config/db.js                     <span class="c-comment"># Mongoose connection</span>
 │   ├── middlewares/authMiddleware.js    <span class="c-comment"># protect, canteenAdminOnly, adminOnly, managerOnly</span>
-│   ├── models/                          <span class="c-comment"># 16 Mongoose Schemas (User, Theatre, Show, Booking, Canteen...)</span>
-│   ├── controllers/                     <span class="c-comment"># auth, passkey, theatre, show, booking, payment, movie, ai</span>
-│   ├── routes/                          <span class="c-comment"># 13 modular Express routers mounted under /api/*</span>
-│   ├── utils/                           <span class="c-comment"># seatLayout.js, mailer.js, sendBookingConfirmation.js</span>
-│   ├── seed.js &amp; server.js              <span class="c-comment"># Database seeder &amp; HTTP + Socket.io entry point</span>
-│   └── package.json
-└── docs/                                <span class="c-comment"># Project documentation PDF &amp; source</span></div>
+│   ├── models/                          <span class="c-comment"># 16 Mongoose schemas</span>
+│   ├── controllers/                     <span class="c-comment"># 10 domain controllers</span>
+│   ├── routes/                          <span class="c-comment"># 14 modular Express routers</span>
+│   └── utils/, seed.js, server.js
+└── MERN project/ &amp; docs/                <span class="c-comment"># Organized phase deliverables &amp; documentation PDFs</span></div>
 
-  <!-- 6. RUNNING THE APPLICATION -->
-  <h2 class="sec-heading">6. Running the Application</h2>
-  <div class="code-block"><span class="c-comment"># Terminal 1 — Backend API &amp; Socket.io Server</span>
-cd server
-npm start        <span class="c-comment"># Runs node server.js (or 'npm run dev' with nodemon)</span>
-<span class="c-comment"># Expected: MongoDB connected successfully | iMovies Pro Server running on http://localhost:5000</span>
+      <h2 class="sec-heading">6. Running the Application</h2>
+      <div class="code-block"><span class="c-comment"># Terminal 1 — Backend Server</span>
+cd server &amp;&amp; npm start    <span class="c-comment"># http://localhost:5000</span>
+<span class="c-comment"># Terminal 2 — Frontend Client</span>
+cd client &amp;&amp; npm run dev  <span class="c-comment"># http://localhost:5173</span></div>
 
-<span class="c-comment"># Terminal 2 — Frontend Vite Client</span>
-cd client
-npm run dev      <span class="c-comment"># Starts React SPA at http://localhost:5173</span></div>
+      <h2 class="sec-heading">7. API Documentation</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 11%;">Method</th>
+            <th style="width: 30%;">Endpoint</th>
+            <th style="width: 18%;">Access Guard</th>
+            <th>Purpose &amp; Behavior</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>POST</strong></td><td><code>/api/auth/register, /login, /google</code></td><td>Public</td><td>Email/password login, signup, and Google OAuth issuing signed JWT.</td></tr>
+          <tr><td><strong>POST/GET</strong></td><td><code>/api/auth/passkeys/*, /recovery/*</code></td><td>Rate-Limited / JWT</td><td>Profile Passkey registration/deletion, 8 backup codes, and email OTP verification.</td></tr>
+          <tr><td><strong>GET/POST</strong></td><td><code>/api/manager/customers, /canteen-admins</code></td><td><code>adminOnly</code></td><td>Customer export listing &amp; theatre-scoped Canteen Admin appointment/removal.</td></tr>
+          <tr><td><strong>GET/PATCH</strong></td><td><code>/api/theatres, /theatres/:id/seat-orientation</code></td><td>Public / <code>adminOnly</code></td><td>Theatre CRUD + per-theatre screen wall, tier order, aisle &amp; numbering configuration.</td></tr>
+          <tr><td><strong>POST/GET</strong></td><td><code>/api/payments/lock-seats, /release-seats, /create-order, /verify</code></td><td><code>protect</code></td><td>Atomic 5-min TTL seat locks, Razorpay HMAC / UPI checkout &amp; booking creation.</td></tr>
+          <tr><td><strong>POST/PATCH</strong></td><td><code>/api/canteen/items, /orders, /orders/manage, /orders/:id/status</code></td><td><code>protect</code> / <code>canteenAdminOnly</code></td><td>Per-theatre canteen menu items, seat-linked snack orders &amp; live status progression.</td></tr>
+          <tr><td><strong>GET/POST</strong></td><td><code>/api/movies, /shows, /shows/:id/delay, /banners, /ai/command</code></td><td>Public / <code>adminOnly</code></td><td>Catalog CRUD, cascade cleanup, show delays, video banners &amp; Gemini AI commands.</td></tr>
+        </tbody>
+      </table>
 
-  <!-- 7. API DOCUMENTATION -->
-  <h2 class="sec-heading">7. API Documentation</h2>
-  <p>
-    All endpoints are prefixed with <code>/api</code>. Protected endpoints require <code>Authorization: Bearer &lt;token&gt;</code>.
-  </p>
-  <table>
-    <thead>
-      <tr>
-        <th style="width: 11%;">Method</th>
-        <th style="width: 30%;">Endpoint</th>
-        <th style="width: 18%;">Access Guard</th>
-        <th>Purpose &amp; Key Payload / Behavior</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><strong>POST</strong></td>
-        <td><code>/api/auth/register, /login, /google</code></td>
-        <td>Public</td>
-        <td>Customer signup, email/password login, or Google OAuth verification returning signed JWT.</td>
-      </tr>
-      <tr>
-        <td><strong>POST/GET</strong></td>
-        <td><code>/api/auth/passkeys/*, /recovery/*</code></td>
-        <td>Rate-Limited / JWT</td>
-        <td>Passkey enrollment/management, backup code regeneration, OTP email verification &amp; recovery.</td>
-      </tr>
-      <tr>
-        <td><strong>GET/POST</strong></td>
-        <td><code>/api/manager/customers</code></td>
-        <td><code>adminOnly</code></td>
-        <td>Lists registered customers (name, phone, email, verification) for UI &amp; Excel/PDF export.</td>
-      </tr>
-      <tr>
-        <td><strong>GET/POST/DEL</strong></td>
-        <td><code>/api/manager/canteen-admins</code></td>
-        <td><code>adminOnly</code></td>
-        <td>Manager &amp; theatre-scoped Admin assignment and removal of per-theatre Canteen Admins.</td>
-      </tr>
-      <tr>
-        <td><strong>GET/POST/PUT</strong></td>
-        <td><code>/api/theatres</code><br/><code>PATCH /api/theatres/:id/seat-orientation</code></td>
-        <td>Public / <code>adminOnly</code></td>
-        <td>CRUD cinemas and update <code>seatOrientation</code> + Black Diamond, Platinum, Golden, Silver pricing/counts.</td>
-      </tr>
-      <tr>
-        <td><strong>POST/GET</strong></td>
-        <td><code>/api/payments/lock-seats, /release-seats, /create-order, /verify</code></td>
-        <td><code>protect</code></td>
-        <td>Atomic 5-minute TTL seat lock management, Razorpay HMAC / UPI checkout, and booking confirmation.</td>
-      </tr>
-      <tr>
-        <td><strong>POST/PATCH</strong></td>
-        <td><code>/api/bookings</code>, <code>/:id/cancel</code></td>
-        <td><code>protect</code> / <code>adminOnly</code></td>
-        <td>Ticket creation, history lookup, and automated 75% / 90% rebooked refund computation.</td>
-      </tr>
-      <tr>
-        <td><strong>GET/POST/PATCH</strong></td>
-        <td><code>/api/canteen/items</code>, <code>/orders</code>, <code>/orders/manage</code>, <code>/orders/:id/status</code></td>
-        <td><code>protect</code> / <code>canteenAdminOnly</code></td>
-        <td>Per-theatre menu items, loyalty-discounted seat-tagged snack orders, and live status console.</td>
-      </tr>
-      <tr>
-        <td><strong>GET/POST/DEL</strong></td>
-        <td><code>/api/movies, /shows, /shows/:id/delay, /banners, /ai/command</code></td>
-        <td>Public / <code>adminOnly</code></td>
-        <td>Movie catalog, cascade-safe scheduling, delay shifting, 16:9 hero banners, and Gemini AI commands.</td>
-      </tr>
-    </tbody>
-  </table>
+      <h2 class="sec-heading">8. Authentication &amp; Authorization</h2>
+      <ul>
+        <li><strong>Classic Onboarding + Profile Security Vault:</strong> Login and registration stay fast and uncluttered with Email/Password and Google OAuth, while Passkeys, backup recovery codes, and recovery email OTP live inside Profile Settings.</li>
+        <li><strong>Four-Role Access Hierarchy:</strong> <code>user</code>, <code>canteen_admin</code>, <code>admin</code>, and <code>manager</code> boundaries ensure theatre-scoped canteen management and isolated customer data exports.</li>
+      </ul>
 
-  <!-- 8. AUTHENTICATION & AUTHORIZATION -->
-  <h2 class="sec-heading">8. Authentication &amp; Authorization</h2>
-  <ul>
-    <li><strong>Stateless JWT + Google OAuth 2.0:</strong> Login and registration endpoints issue signed JWT tokens consumed via the Axios Bearer interceptor and Socket.io handshake auth.</li>
-    <li><strong>Four-Role Access Hierarchy:</strong> Express middlewares enforce boundaries across <code>user</code> (customer booking &amp; canteen ordering), <code>canteen_admin</code> (theatre-scoped menu &amp; order console), <code>admin</code> (approved cinema operations, seat orientation, canteen staff for assigned theatres, customer export), and <code>manager</code> (global approvals, cities, staff role assignment).</li>
-    <li><strong>Hardened Account &amp; Passkey Guardrails:</strong> Password recovery blocks unauthenticated resets on Manager/Admin accounts and masks recovered emails; Profile Settings supports WebAuthn Passkeys with a guardrail preventing deletion of the last passkey unless a verified fallback method exists.</li>
-  </ul>
+      <h2 class="sec-heading">9. User Interface Highlights</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 28%;">UI Module</th>
+            <th>Highlights</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Home &amp; Video Carousel</strong></td><td>Dark cinema theme, city/genre filters, Live Screen Timeline &amp; scroll-aware video hero trailers.</td></tr>
+          <tr><td><strong>SeatSelection &amp; Orientation</strong></td><td>Renders Top/Bottom/Left/Right screens, Black Diamond/Platinum/Golden/Silver tiers, aisles &amp; LTR/RTL numbering.</td></tr>
+          <tr><td><strong>Canteen &amp; Seat Delivery</strong></td><td>Theatre-isolated snack ordering tied to active ticket seats plus live kitchen queue controls.</td></tr>
+          <tr><td><strong>Admin Studio &amp; Customers</strong></td><td>Orientation editor, scoped canteen staff tab, batch showtimes, video banners, and <code>/customers</code> Excel/PDF export.</td></tr>
+        </tbody>
+      </table>
 
-  <!-- 9. USER INTERFACE -->
-  <h2 class="sec-heading">9. User Interface Highlights</h2>
-  <table>
-    <thead>
-      <tr>
-        <th style="width: 28%;">UI Page / Module</th>
-        <th>Visual &amp; Functional Highlights</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><strong>Home &amp; Video Hero Carousel</strong></td>
-        <td>High-contrast dark cinema theme (<code>#07090f</code> / <code>#111827</code>), city &amp; genre filtering, Now Showing / Coming Soon tabs, and Live Screen Timeline &amp; Delay Board.</td>
-      </tr>
-      <tr>
-        <td><strong>Seat Selection &amp; Orientation</strong></td>
-        <td>Renders screen at Top, Bottom, Left, or Right per theatre settings, displays Black Diamond, Platinum, Golden, and Silver tiers with aisle gaps and LTR/RTL numbering, plus Razorpay/UPI QR modal.</td>
-      </tr>
-      <tr>
-        <td><strong>Per-Theatre Canteen Console</strong></td>
-        <td>Customers order snacks to booked seats with loyalty perks; Canteen Admins inspect customer identity, seat number, items, and update fulfillment live.</td>
-      </tr>
-      <tr>
-        <td><strong>Admin Studio &amp; Customers Export</strong></td>
-        <td>Includes Approvals/Cities, Scoped Canteen Staff management, Theatre Seat Orientation preview editor, Batch Show Scheduler, Hero Banners, Bookings, and <code>/customers</code> Excel (<code>.xlsx</code>) / PDF export.</td>
-      </tr>
-    </tbody>
-  </table>
+      <h2 class="sec-heading">10. Testing &amp; Verification</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 28%;">Verification Area</th>
+            <th style="width: 30%;">Tool / Command</th>
+            <th>Observed Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Backend Syntax Checks</strong></td><td><code>node --check</code> (47 JS files)</td><td><span class="badge badge-pass">Pass</span> Zero syntax errors across all server models, controllers &amp; routes.</td></tr>
+          <tr><td><strong>Frontend Production Build</strong></td><td>Vite <code>npm run build</code> (2,457 modules)</td><td><span class="badge badge-pass">Pass</span> Clean CSS and JS production bundles compiled.</td></tr>
+          <tr><td><strong>Concurrency &amp; RBAC Checks</strong></td><td>Atomic lock queries &amp; local UAT tests</td><td><span class="badge badge-pass">Pass</span> No VersionError collisions; strict Canteen/Admin/Customer isolation.</td></tr>
+        </tbody>
+      </table>
 
-  <!-- 10. TESTING -->
-  <h2 class="sec-heading">10. Testing &amp; Verification</h2>
-  <table>
-    <thead>
-      <tr>
-        <th style="width: 26%;">Verification Area</th>
-        <th style="width: 30%;">Method / Tooling</th>
-        <th>Verified Outcome</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><strong>Backend Syntax &amp; Module Integrity</strong></td>
-        <td><code>node --check</code> (47 JS files) + module load verification</td>
-        <td><span class="badge badge-pass">Pass</span> Zero syntax errors and clean route/model/controller initialization.</td>
-      </tr>
-      <tr>
-        <td><strong>Concurrent Seat Lock Safety</strong></td>
-        <td>Atomic <code>Show.findOneAndUpdate</code> verification</td>
-        <td><span class="badge badge-pass">Pass</span> Eliminates Mongoose <code>VersionError</code> across overlapping lock/release/payment actions.</td>
-      </tr>
-      <tr>
-        <td><strong>Frontend Production Bundle</strong></td>
-        <td>Vite <code>npm run build</code> across 2,457 modules</td>
-        <td><span class="badge badge-pass">Pass</span> Clean CSS and JS production bundles built without compile errors.</td>
-      </tr>
-      <tr>
-        <td><strong>Role &amp; Theatre Scoping</strong></td>
-        <td>RBAC middleware &amp; local browser runtime tests</td>
-        <td><span class="badge badge-pass">Pass</span> Canteen Admin self-request removed; Admin actions strictly scoped to assigned cinema(s).</td>
-      </tr>
-    </tbody>
-  </table>
-
-  <!-- 11. DEMO WALKTHROUGH -->
-  <h2 class="sec-heading">11. Deployment &amp; Demo Walkthrough</h2>
-  <ul>
-    <li><strong>GitHub Source Repository:</strong> <code>https://github.com/ranitbisui4-web/imovies-pro</code> (<code>main</code> branch synced through commit <code>cc2b0b4</code>).</li>
-    <li><strong>Customer Flow:</strong> Sign in via Google or Email/Password → select city and movie → pick showtime → choose seats (Black Diamond / Platinum / Golden / Silver) → pay via Razorpay or UPI QR → order snacks directly to booked seat in Canteen → view QR e-ticket in My Bookings.</li>
-    <li><strong>Operations Flow:</strong> Sign in as Theatre Admin or Head Manager → configure Seat Orientation &amp; pricing per cinema → schedule shows &amp; manage delays → appoint Canteen Staff → export Registered Customers list as Excel (<code>.xlsx</code>) or PDF.</li>
-  </ul>
-
-  <!-- 12. KNOWN ISSUES -->
-  <h2 class="sec-heading">12. Known Issues &amp; Operational Notes</h2>
-  <ul>
-    <li><strong>Browser Autoplay Policy:</strong> Browsers block unmuted autoplay before user interaction; hero trailers initialize muted with a one-click <strong>Sound Off/On</strong> toggle.</li>
-    <li><strong>Render Free-Tier Cold Start:</strong> Free cloud instances may take 20–40 seconds to wake after 15 minutes of inactivity; client <code>sessionStorage</code> caching keeps the catalog responsive on initial load.</li>
-    <li><strong>Optional SMTP &amp; WebAuthn Production Variables:</strong> Automated recovery emails require valid <code>SMTP_HOST / SMTP_USER / SMTP_PASS</code>, and WebAuthn passkeys require matching <code>WEBAUTHN_RP_ID</code> and HTTPS <code>WEBAUTHN_ORIGIN</code> on Render/Vercel.</li>
-  </ul>
-
-  <!-- 13. FUTURE ENHANCEMENTS -->
-  <h2 class="sec-heading">13. Future Enhancements</h2>
-  <ul>
-    <li><strong>Gate QR Ticket Scanner:</strong> Built-in mobile camera QR validation inside Admin Studio for cinema entry checkpoints.</li>
-    <li><strong>Automated Razorpay Refund Webhooks:</strong> Direct API-driven UPI/card refund payouts linked to the 75%/90% cancellation workflow.</li>
-    <li><strong>Dynamic Surge &amp; Early-Bird Pricing:</strong> Occupancy-based automated pricing rules layered atop per-theatre seat tiers.</li>
-    <li><strong>Lobby Screen Digital Signage Sync:</strong> Dedicated full-screen WebSocket display route for foyer showtime and canteen pickup boards.</li>
-  </ul>
-
+      <h2 class="sec-heading">11–13. Walkthrough, Operational Notes &amp; Roadmap</h2>
+      <ul>
+        <li><strong>Demo Flow:</strong> Customer signs in → filters movie → chooses seats matching cinema orientation → pays via Razorpay/UPI QR → orders snacks to seat; Admin/Manager configures orientation, delays, canteen staff, and exports <code>/customers</code> to Excel/PDF.</li>
+        <li><strong>Operational Notes:</strong> Hero videos start muted per browser autoplay rules; optional SMTP &amp; WebAuthn RP/Origin env vars are required in cloud production for recovery emails and passkeys.</li>
+        <li><strong>Future Roadmap:</strong> Mobile Gate QR Ticket Scanner, automated Razorpay refund webhooks, dynamic surge pricing, and lobby digital signage sync.</li>
+      </ul>
 </body>
 </html>
