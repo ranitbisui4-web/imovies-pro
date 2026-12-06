@@ -321,7 +321,7 @@ const SeatSelection = () => {
         contact: user?.phone || "",
       },
       theme: {
-        color: "#dc2626",
+        color: "#14b8a6",
       },
       handler: async (response) => {
         try {
@@ -461,22 +461,22 @@ const SeatSelection = () => {
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-[1fr,360px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr),350px]">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.28, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-3xl border border-slate-800 bg-[#111827] p-6"
+          transition={{ duration: 0.26, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
+          className="min-w-0 rounded-3xl border border-teal-500/20 bg-[#0c151d] p-4 sm:p-6"
         >
           {(() => {
             const screenPos = orientation.screenPosition;
             const horizontalScreen = (
-              <div className={`mx-auto max-w-md ${screenPos === "BOTTOM" ? "mt-8" : "mb-8"}`}>
+              <div className={`mx-auto max-w-md ${screenPos === "BOTTOM" ? "mt-7" : "mb-7"}`}>
                 <motion.div
                   initial={{ scaleX: 0.6, opacity: 0.4 }}
                   animate={{ scaleX: 1, opacity: 1 }}
                   transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                  className="h-2 rounded-full bg-gradient-to-r from-transparent via-red-500 to-transparent shadow-[0_0_25px_rgba(239,68,68,0.8)]"
+                  className="h-2 rounded-full bg-gradient-to-r from-transparent via-teal-400 to-transparent shadow-[0_0_25px_rgba(20,184,166,0.8)]"
                 />
                 <p className="mt-2 text-center text-[11px] font-semibold uppercase tracking-[0.3em] text-slate-500">
                   Cinema Screen This Way
@@ -486,7 +486,7 @@ const SeatSelection = () => {
 
             const verticalScreen = (
               <div className="flex flex-row items-center justify-center gap-2 md:flex-col md:py-4">
-                <div className="h-2 w-32 rounded-full bg-gradient-to-r from-transparent via-red-500 to-transparent shadow-[0_0_25px_rgba(239,68,68,0.8)] md:h-64 md:w-2 md:bg-gradient-to-b" />
+                <div className="h-2 w-32 rounded-full bg-gradient-to-r from-transparent via-teal-400 to-transparent shadow-[0_0_25px_rgba(20,184,166,0.8)] md:h-64 md:w-2 md:bg-gradient-to-b" />
                 <span className="text-[10px] font-semibold uppercase tracking-[0.25em] text-slate-500 md:[writing-mode:vertical-rl]">
                   Screen
                 </span>
@@ -494,32 +494,27 @@ const SeatSelection = () => {
             );
 
             const tiersContent = (
-              <div className="flex-1 space-y-7 overflow-x-auto">
+              <div className="min-w-0 flex-1 space-y-6 overflow-x-auto pb-2">
                 {sections
                   .filter((sec) => sec.count > 0)
-                  .map((sec, secIdx) => {
+                  .map((sec) => {
                     const rows = buildTierRows(sec, orientation);
                     return (
-                      <motion.div
-                        key={sec.key}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.24, delay: 0.08 + secIdx * 0.05 }}
-                      >
+                      <div key={sec.key}>
                         <div className="mb-2.5 flex items-center justify-between text-xs">
                           <span
                             className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 font-bold uppercase tracking-wider ${sec.pill}`}
                           >
                             {sec.label}
                           </span>
-                          <span className="font-semibold text-red-400">₹{sec.price} / seat</span>
+                          <span className="font-semibold text-teal-400">₹{sec.price} / seat</span>
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="space-y-1.5 sm:space-y-2">
                           {rows.map((rowSeats, rIdx) => (
                             <div
                               key={`${sec.key}-r-${rIdx}`}
-                              className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2"
+                              className="mx-auto flex w-max min-w-full flex-nowrap items-center justify-center gap-1 sm:gap-1.5"
                             >
                               {rowSeats.map((seatId, idxInRow) => {
                                 const seatNum = seatId.slice(sec.prefix.length);
@@ -556,26 +551,26 @@ const SeatSelection = () => {
                                       }
                                       animate={isSelected ? { scale: 1.04 } : { scale: 1 }}
                                       transition={{ type: "spring", stiffness: 450, damping: 26 }}
-                                      className={`min-w-[44px] rounded-lg px-2 py-2 text-xs font-bold transition-colors ${
+                                      className={`min-w-[34px] shrink-0 rounded-lg px-1.5 py-1.5 text-[11px] font-bold tabular-nums transition-colors sm:min-w-[42px] sm:px-2 sm:py-2 sm:text-xs ${
                                         isBooked
                                           ? "cursor-not-allowed bg-slate-800/40 text-slate-600 line-through"
                                           : isLocked
                                           ? "anim-seat-hold cursor-not-allowed bg-amber-500/30 text-amber-300"
                                           : isSelected
-                                          ? "bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30"
-                                          : "border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-red-500"
+                                          ? "bg-teal-400 text-slate-950 shadow-lg shadow-teal-500/30"
+                                          : "border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-teal-400"
                                       }`}
                                     >
                                       {seatId}
                                     </motion.button>
-                                    {addAisleGap && <div className="w-3 sm:w-5" aria-hidden="true" />}
+                                    {addAisleGap && <div className="w-2.5 shrink-0 sm:w-5" aria-hidden="true" />}
                                   </React.Fragment>
                                 );
                               })}
                             </div>
                           ))}
                         </div>
-                      </motion.div>
+                      </div>
                     );
                   })}
               </div>
@@ -618,7 +613,7 @@ const SeatSelection = () => {
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.28, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-          className="h-fit rounded-3xl border border-slate-800 bg-[#111827] p-6"
+          className="h-fit rounded-3xl border border-teal-500/20 bg-[#0c151d] p-5 sm:p-6"
         >
           <h2 className="text-lg font-bold text-white">Booking Summary</h2>
 
@@ -691,13 +686,13 @@ const SeatSelection = () => {
                 value={promoCode}
                 onChange={(e) => setPromoCode(e.target.value)}
                 placeholder="Enter promo code"
-                className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm uppercase text-white outline-none focus:border-red-500"
+                className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm uppercase text-white outline-none focus:border-teal-400"
               />
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.95 }}
                 onClick={() => setPromoCode("IMOVIES20")}
-                className="shrink-0 rounded-xl border border-red-500/40 bg-red-500/10 px-2.5 text-[11px] font-bold text-red-300 hover:bg-red-500/20"
+                className="shrink-0 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/20"
               >
                 20% Off
               </motion.button>
@@ -735,7 +730,7 @@ const SeatSelection = () => {
             whileTap={!expired && selectedSeats.length > 0 && !creatingOrder ? { scale: 0.98 } : undefined}
             onClick={handleProceedToPayment}
             disabled={expired || selectedSeats.length === 0 || creatingOrder}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-red-600/25 transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-teal-500 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-teal-500/25 transition-colors hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ShieldCheck className="h-4 w-4" />
             {expired
@@ -776,7 +771,7 @@ const SeatSelection = () => {
               whileTap={!expired ? { scale: 0.95 } : undefined}
               onClick={handleProceedToPayment}
               disabled={expired || creatingOrder}
-              className="flex items-center gap-1.5 rounded-xl bg-red-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-600/30 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-xl bg-teal-500 px-5 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg shadow-teal-500/30 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" />
               {expired ? "Passed" : creatingOrder ? "Opening..." : `Pay ₹${total}`}

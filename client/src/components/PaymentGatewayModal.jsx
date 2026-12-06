@@ -163,9 +163,9 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full max-w-3xl overflow-hidden rounded-3xl border border-[#2b334d] bg-[#121624] shadow-2xl"
+            className="w-full max-w-3xl overflow-hidden rounded-3xl border border-teal-500/30 bg-[#0c151d] shadow-2xl"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#23293d] bg-gradient-to-r from-[#0c101b] via-[#1c1630] to-[#0c101b] px-6 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-gradient-to-r from-[#071017] via-[#0e242c] to-[#071017] px-6 py-4">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
                   <ShieldCheck className="h-5 w-5" />
@@ -219,7 +219,7 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
                   </>
                 ) : (
                   <>
-                    <Loader2 className="h-12 w-12 animate-spin text-[#ff3355]" />
+                    <Loader2 className="h-12 w-12 animate-spin text-teal-400" />
                     <h3 className="mt-4 text-lg font-bold text-white">
                       {stage === "PROCESSING"
                         ? "Connecting to Payment Network..."
@@ -233,7 +233,7 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
               </motion.div>
             ) : (
               <div className="grid md:grid-cols-[230px,1fr]">
-                <div className="border-b border-[#23293d] bg-[#0c101b] p-4 md:border-b-0 md:border-r">
+                <div className="border-b border-slate-800 bg-[#071017] p-4 md:border-b-0 md:border-r">
                   <p className="mb-2 px-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                     Payment Options
                   </p>
@@ -256,8 +256,8 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
                           }}
                           className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
                             method === m.id
-                              ? "bg-[#ff3355] text-white shadow-lg shadow-[#ff3355]/25"
-                              : "text-slate-300 hover:bg-[#181e30]"
+                              ? "bg-teal-500 text-slate-950 shadow-lg shadow-teal-500/25"
+                              : "text-slate-300 hover:bg-slate-800/80"
                           }`}
                         >
                           <Icon className="h-4 w-4 shrink-0" />
@@ -312,8 +312,8 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
                             onClick={() => setUpiMode("QR")}
                             className={`flex-1 rounded-xl border py-2 text-xs font-bold transition ${
                               upiMode === "QR"
-                                ? "border-[#ff3355] bg-[#ff3355]/15 text-white"
-                                : "border-[#2b334d] bg-[#0c101b] text-slate-400"
+                                ? "border-teal-400 bg-teal-500/15 text-white"
+                                : "border-slate-700 bg-[#071017] text-slate-400"
                             }`}
                           >
                             Scan UPI QR
@@ -323,8 +323,8 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
                             onClick={() => setUpiMode("ID")}
                             className={`flex-1 rounded-xl border py-2 text-xs font-bold transition ${
                               upiMode === "ID"
-                                ? "border-[#ff3355] bg-[#ff3355]/15 text-white"
-                                : "border-[#2b334d] bg-[#0c101b] text-slate-400"
+                                ? "border-teal-400 bg-teal-500/15 text-white"
+                                : "border-slate-700 bg-[#071017] text-slate-400"
                             }`}
                           >
                             Enter UPI ID
@@ -437,12 +437,12 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
                               onClick={() => setSelectedBank(bank)}
                               className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-sm font-medium transition ${
                                 selectedBank === bank
-                                  ? "border-[#ff3355] bg-[#ff3355]/15 text-white"
-                                  : "border-[#23293d] bg-[#0c101b] text-slate-300 hover:border-[#3b466b]"
+                                  ? "border-teal-400 bg-teal-500/15 text-white"
+                                  : "border-slate-800 bg-[#071017] text-slate-300 hover:border-slate-600"
                               }`}
                             >
                               <span>{bank}</span>
-                              {selectedBank === bank && <CheckCircle2 className="h-4 w-4 text-[#ff4d6d]" />}
+                              {selectedBank === bank && <CheckCircle2 className="h-4 w-4 text-teal-400" />}
                             </button>
                           ))}
                         </div>
@@ -459,8 +459,8 @@ const PaymentGatewayModal = ({ order, onClose, onSuccess }) => {
                               onClick={() => setSelectedWallet(w)}
                               className={`rounded-xl border p-3.5 text-left text-xs font-bold transition ${
                                 selectedWallet === w
-                                  ? "border-[#ff3355] bg-[#ff3355]/15 text-white"
-                                  : "border-[#23293d] bg-[#0c101b] text-slate-300 hover:border-[#3b466b]"
+                                  ? "border-teal-400 bg-teal-500/15 text-white"
+                                  : "border-slate-800 bg-[#071017] text-slate-300 hover:border-slate-600"
                               }`}
                             >
                               {w}

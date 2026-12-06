@@ -78,7 +78,7 @@ const MyBookings = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-white">
-            Your <span className="text-red-500">Bookings</span>
+            Your <span className="text-teal-400">Bookings</span>
           </h1>
           <p className="mt-1 text-xs text-slate-400">
             Cancel up to 1 hour before showtime for a <strong className="text-slate-200">75% refund</strong> — automatically upgraded to{" "}
@@ -148,7 +148,7 @@ const MyBookings = () => {
                       </span>
                     </div>
                     <p className="mt-1 flex items-center gap-1 text-xs text-slate-400">
-                      <MapPin className="h-3.5 w-3.5 text-red-400" /> {b.theatreName}
+                      <MapPin className="h-3.5 w-3.5 text-teal-400" /> {b.theatreName}
                     </p>
                     <p className="mt-1 flex items-center gap-3 text-xs text-slate-400">
                       <span className="flex items-center gap-1">

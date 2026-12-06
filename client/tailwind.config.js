@@ -5,9 +5,10 @@ export default {
     extend: {
       colors: {
         cinema: {
-          bg: "#090d16",
-          card: "#111827",
-          accent: "#e50914",
+          bg: "#050a0e",
+          card: "#0c151d",
+          accent: "#14b8a6",
+          gold: "#f59e0b",
         },
       },
     },

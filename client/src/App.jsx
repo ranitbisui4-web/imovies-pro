@@ -38,7 +38,7 @@ const AnimatedPage = ({ children }) => (
 const AppRoutes = () => {
   const location = useLocation();
   return (
-    <div className="min-h-screen bg-[#07090f] text-slate-50 selection:bg-[#ff3355] selection:text-white">
+    <div className="min-h-screen bg-[#050a0e] text-slate-50 selection:bg-teal-500 selection:text-slate-950">
       <Navbar />
       <main className="pb-20">
         <AnimatePresence mode="wait">

@@ -1,6 +1,7 @@
 import HeroBannerCarousel from "../components/HeroBannerCarousel";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
   AlertTriangle,
   Building2,
@@ -137,16 +138,21 @@ const Home = () => {
   }, [banners, movies]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
-      {/* Hybrid City & Discovery Strip (BookMyShow + TicketNew UX in Red & Black) */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/90 bg-[#0f1523] px-4 py-3">
+    <div className="mx-auto max-w-7xl px-3 py-5 pb-24 sm:px-4 sm:py-6 md:pb-8">
+      {/* City & Discovery Strip (Midnight Teal & Gold Theme) */}
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25 }}
+        className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-500/20 bg-[#0b141c]/95 px-4 py-3"
+      >
         <div className="flex items-center gap-2">
-          <MapPin className="h-4 w-4 text-red-500" />
+          <MapPin className="h-4 w-4 text-teal-400" />
           <span className="text-xs font-bold uppercase tracking-wider text-slate-400">City:</span>
           <select
             value={selectedCity}
             onChange={(e) => setSelectedCity(e.target.value)}
-            className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white outline-none focus:border-red-500"
+            className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white outline-none focus:border-teal-400"
           >
             <option value="All">All Cities</option>
             {cities.map((c) => (
@@ -159,24 +165,25 @@ const Home = () => {
 
         <div className="flex flex-wrap gap-1.5">
           {TABS.map((t) => (
-            <button
+            <motion.button
               key={t}
+              whileTap={{ scale: 0.95 }}
               onClick={() => setActiveTab(t)}
               className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
                 activeTab === t
-                  ? "bg-red-600 text-white shadow-md shadow-red-600/25"
+                  ? "bg-teal-500 text-slate-950 shadow-md shadow-teal-500/25"
                   : "bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white"
               }`}
             >
               {t}
-            </button>
+            </motion.button>
           ))}
         </div>
-      </div>
+      </motion.div>
 
       {/* Admin-Controlled Hero Banner Slideshow (Image, MP4 & YouTube + Scroll Sound) */}
       {slides.length > 0 && (
-        <div className="mb-8">
+        <div className="mb-7">
           <HeroBannerCarousel
             banners={slides.map((s) => ({
               _id: s.id,
@@ -195,57 +202,63 @@ const Home = () => {
       )}
 
       {/* Search & Genre Bar */}
-      <div className="mb-8 flex flex-col gap-4 rounded-2xl border border-slate-800/80 bg-[#0f1523]/90 p-4 md:flex-row md:items-center md:justify-between">
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.26, delay: 0.04 }}
+        className="mb-7 flex flex-col gap-3 rounded-2xl border border-teal-500/20 bg-[#0b141c]/95 p-4 md:flex-row md:items-center md:justify-between"
+      >
         <div className="relative w-full md:max-w-md">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-teal-400/70" />
           <input
             type="text"
             value={movieFilters.search}
             onChange={(e) => setMovieFilters((prev) => ({ ...prev, search: e.target.value }))}
             placeholder="Search movies, genres, languages..."
-            className="w-full rounded-xl border border-slate-800 bg-slate-950/90 py-2.5 pl-10 pr-4 text-sm text-white outline-none focus:border-red-500"
+            className="w-full rounded-xl border border-slate-800 bg-slate-950/90 py-2.5 pl-10 pr-4 text-sm text-white outline-none focus:border-teal-400"
           />
         </div>
 
         <div className="flex flex-wrap gap-2">
           {GENRES.map((g) => (
-            <button
+            <motion.button
               key={g}
+              whileTap={{ scale: 0.94 }}
               onClick={() => setMovieFilters((prev) => ({ ...prev, genre: g }))}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                 movieFilters.genre === g
-                  ? "bg-red-600 text-white shadow-md shadow-red-600/25"
-                  : "border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-600"
+                  ? "bg-teal-500 text-slate-950 shadow-md shadow-teal-500/25"
+                  : "border border-slate-800 bg-slate-950 text-slate-300 hover:border-teal-500/50"
               }`}
             >
               {g}
-            </button>
+            </motion.button>
           ))}
         </div>
-      </div>
+      </motion.div>
 
       {/* Movie Grid */}
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-xl font-extrabold text-white">
-          {activeTab} on <span className="text-red-500">iMovies Pro</span>
+          {activeTab} on <span className="text-teal-400">iMovies Pro</span>
           {selectedCity !== "All" && (
-            <span className="ml-2 text-sm font-semibold text-emerald-400">• {selectedCity}</span>
+            <span className="ml-2 text-sm font-semibold text-amber-300">• {selectedCity}</span>
           )}
         </h2>
         <span className="text-xs text-slate-400">{displayedMovies.length} titles available</span>
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {Array.from({ length: 5 }).map((_, i) => (
             <div
               key={i}
-              className="h-80 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/70"
+              className="anim-shimmer h-72 rounded-2xl border border-slate-800"
             />
           ))}
         </div>
       ) : isCityEmpty ? (
-        <div className="my-6 rounded-2xl border border-slate-800 bg-[#111827] px-6 py-10 text-center">
+        <div className="my-6 rounded-2xl border border-teal-500/20 bg-[#0c151d] px-6 py-10 text-center">
           <Building2 className="mx-auto mb-3 h-9 w-9 text-slate-600" />
           <p className="text-base font-bold text-white">
             No theatres currently operating in this city
@@ -255,24 +268,29 @@ const Home = () => {
           </p>
         </div>
       ) : displayedMovies.length === 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-[#111827] p-12 text-center text-slate-400">
+        <div className="rounded-2xl border border-teal-500/20 bg-[#0c151d] p-12 text-center text-slate-400">
           No movies found matching your filters.
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {displayedMovies.map((m) => (
-            <MovieCard key={m._id} movie={m} />
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          {displayedMovies.map((m, idx) => (
+            <MovieCard key={m._id} movie={m} index={idx} />
           ))}
         </div>
       )}
 
       {/* Live Show Schedule, Break/Interval & Delay Status Board */}
       {filteredShows.length > 0 && (
-        <div className="mt-12 rounded-3xl border border-slate-800 bg-[#0e1422] p-6">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, delay: 0.08 }}
+          className="mt-10 rounded-3xl border border-teal-500/20 bg-[#0b141c] p-5 sm:p-6"
+        >
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="flex items-center gap-2 text-lg font-extrabold text-white">
-                <Radio className="h-4 w-4 text-emerald-400" />
+                <Radio className="h-4 w-4 text-teal-400" />
                 Live Screen Timeline, Interval & Delay Board
               </h2>
               <p className="text-xs text-slate-400">
@@ -282,61 +300,67 @@ const Home = () => {
           </div>
 
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {filteredShows.slice(0, 9).map((s) => (
-              <div
-                key={s._id}
-                className={`rounded-2xl border p-4 text-xs ${
-                  s.delayMinutes > 0
-                    ? "border-amber-500/40 bg-amber-500/5"
-                    : "border-slate-800 bg-slate-950/80"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-white">{s.movie?.movieName}</h3>
-                    <p className="text-[11px] text-slate-400">
-                      {s.theatre?.theatreName} • {s.screenName} • {s.showdate}
-                    </p>
+            {filteredShows
+              .filter((s) => s.movie?.movieName || s.movieTitle)
+              .slice(0, 9)
+              .map((s) => (
+                <div
+                  key={s._id}
+                  className={`rounded-2xl border p-4 text-xs transition hover:border-teal-500/40 ${
+                    s.delayMinutes > 0
+                      ? "border-amber-500/40 bg-amber-500/5"
+                      : "border-slate-800 bg-slate-950/80"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-bold text-white">
+                        {s.movie?.movieName || s.movieTitle || "Scheduled Screening"}
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        {s.theatre?.theatreName} • {s.screenName} •{" "}
+                        <span className="whitespace-nowrap">{s.showdate}</span>
+                      </p>
+                    </div>
+                    {s.delayMinutes > 0 ? (
+                      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                        <AlertTriangle className="h-3 w-3" /> +{s.delayMinutes}m Shifted
+                      </span>
+                    ) : (
+                      <span className="shrink-0 whitespace-nowrap rounded-md bg-teal-500/15 px-2 py-0.5 text-[10px] font-bold text-teal-300">
+                        On Time
+                      </span>
+                    )}
                   </div>
-                  {s.delayMinutes > 0 ? (
-                    <span className="flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                      <AlertTriangle className="h-3 w-3" /> +{s.delayMinutes}m Shifted
-                    </span>
-                  ) : (
-                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                      On Time
-                    </span>
+
+                  <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5 text-center">
+                    <div>
+                      <p className="text-[10px] text-slate-400">Starts</p>
+                      <p className="font-bold text-white">{s.effectiveStartTime || s.showtime}</p>
+                    </div>
+                    <div>
+                      <p className="flex items-center justify-center gap-1 text-[10px] text-amber-300">
+                        <Coffee className="h-3 w-3" /> Break ({s.breakDurationMinutes ?? 20}m)
+                      </p>
+                      <p className="font-bold text-amber-200">
+                        {s.breakStartTime}–{s.breakEndTime}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="flex items-center justify-center gap-1 text-[10px] text-slate-400">
+                        <Clock className="h-3 w-3" /> Ends
+                      </p>
+                      <p className="font-bold text-teal-300">{s.estimatedEndTime}</p>
+                    </div>
+                  </div>
+
+                  {s.delayMinutes > 0 && s.delayReason && (
+                    <p className="mt-2 text-[11px] text-amber-300/90">{s.delayReason}</p>
                   )}
                 </div>
-
-                <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5 text-center">
-                  <div>
-                    <p className="text-[10px] text-slate-400">Starts</p>
-                    <p className="font-bold text-white">{s.effectiveStartTime || s.showtime}</p>
-                  </div>
-                  <div>
-                    <p className="flex items-center justify-center gap-1 text-[10px] text-amber-300">
-                      <Coffee className="h-3 w-3" /> Break ({s.breakDurationMinutes ?? 20}m)
-                    </p>
-                    <p className="font-bold text-amber-200">
-                      {s.breakStartTime}–{s.breakEndTime}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="flex items-center justify-center gap-1 text-[10px] text-slate-400">
-                      <Clock className="h-3 w-3" /> Ends
-                    </p>
-                    <p className="font-bold text-emerald-300">{s.estimatedEndTime}</p>
-                  </div>
-                </div>
-
-                {s.delayMinutes > 0 && s.delayReason && (
-                  <p className="mt-2 text-[11px] text-amber-300/90">{s.delayReason}</p>
-                )}
-              </div>
-            ))}
+              ))}
           </div>
-        </div>
+        </motion.div>
       )}
     </div>
   );

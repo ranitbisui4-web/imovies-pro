@@ -105,7 +105,7 @@ const RegisteredCustomers = () => {
         c.createdAt ? new Date(c.createdAt).toLocaleDateString("en-IN") : "",
       ]),
       styles: { fontSize: 9, cellPadding: 6 },
-      headStyles: { fillColor: [220, 38, 38], textColor: 255, fontStyle: "bold" },
+      headStyles: { fillColor: [15, 118, 110], textColor: 255, fontStyle: "bold" },
       alternateRowStyles: { fillColor: [248, 250, 252] },
     });
 
@@ -124,8 +124,8 @@ const RegisteredCustomers = () => {
             <ArrowLeft className="h-3.5 w-3.5" /> Back to Admin Studio
           </Link>
           <h1 className="flex items-center gap-2.5 text-2xl font-black text-white">
-            <Users className="h-6 w-6 text-red-500" />
-            Registered <span className="text-red-500">Customers</span>
+            <Users className="h-6 w-6 text-teal-400" />
+            Registered <span className="text-teal-400">Customers</span>
           </h1>
           <p className="mt-1 text-xs text-slate-400">
             Directory of registered customer names, mobile numbers, and email IDs with Excel &amp; PDF export.

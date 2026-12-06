@@ -23,7 +23,7 @@ const Favorites = () => {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
       <h1 className="mb-6 text-2xl font-black text-white">
-        My <span className="text-red-500">Watchlist</span>
+        My <span className="text-teal-400">Watchlist</span>
       </h1>
       {loading ? (
         <div className="text-slate-400">Loading favorites...</div>
@@ -36,9 +36,9 @@ const Favorites = () => {
           No movies in your watchlist yet. Open any movie to save it!
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
-          {movies.map((m) => (
-            <MovieCard key={m._id} movie={m} />
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          {movies.map((m, idx) => (
+            <MovieCard key={m._id} movie={m} index={idx} />
           ))}
         </div>
       )}
